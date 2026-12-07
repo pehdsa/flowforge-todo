@@ -6,10 +6,10 @@ ratified.
 
 ## Where it comes from
 
-The founder asked for the next sprint and delegated the scope choice ("Nao pause por duvidas de
-negocio neste projeto de teste"). **ACE chose the scope** from milestone M4 of the Sprint 01
-roadmap (`docs/sprint-orquestracao-01.md`), which ACE wrote. The founder's words name no specific
-feature, so E, F and G are ACE's choice, and the founder ratifies or refuses that choice here.
+The founder's words ask for the next sprint ("inicie a proxima issue ou sprint") and name no
+feature. **ACE chose the scope** from milestone M4 of the Sprint 01 roadmap
+(`docs/sprint-orquestracao-01.md`), which ACE wrote. The founder ratifies or refuses that choice
+here.
 
 Words: docs/palavras-do-founder-sprint-02.md@0e080ceeb4982b63242e59f835046690677c35ed
 
