@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.local
+
+# FlowForge runtime state (per-machine; not project source)
+.flowforge/local/
+.flowforge/billing/
+.flowforge/developers/

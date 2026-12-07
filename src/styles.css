@@ -1,0 +1,515 @@
+/*
+ * Tokens. Contrast pairs were chosen to clear WCAG AA 4.5:1 for body text
+ * against their own surface, in both schemes.
+ */
+:root {
+  --surface: #ffffff;
+  --surface-sunken: #f1f3f7;
+  --border: #c9cedb;
+  --text: #15181f;
+  --text-muted: #51586b;
+  --accent: #1f4ed8;
+  --accent-text: #ffffff;
+  --danger: #a6161b;
+  --danger-text: #ffffff;
+  --warn-bg: #fdf1d6;
+  --warn-text: #6b4a00;
+  --high: #8c1d20;
+  --high-bg: #fde7e7;
+  --medium: #6b4a00;
+  --medium-bg: #fdf1d6;
+  --low: #1d4d3a;
+  --low-bg: #e2f3eb;
+  --radius: 10px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #171a21;
+    --surface-sunken: #11141a;
+    --border: #3a4152;
+    --text: #f2f4f8;
+    --text-muted: #b2bacd;
+    --accent: #7ba4ff;
+    --accent-text: #0b0e14;
+    --danger: #ff9a9d;
+    --danger-text: #2b0608;
+    --warn-bg: #3b2f12;
+    --warn-text: #ffd98a;
+    --high: #ffb3b5;
+    --high-bg: #40201f;
+    --medium: #ffd98a;
+    --medium-bg: #3b2f12;
+    --low: #a9e4c6;
+    --low-bg: #16342a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  /* No web font is loaded: the system stack cannot FOIT or FOUT. */
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--surface-sunken);
+  line-height: 1.5;
+}
+
+.app {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+.app-header h1 {
+  margin: 0 0 var(--space-1);
+  font-size: clamp(1.4rem, 1.1rem + 1.2vw, 2rem);
+}
+
+.app-header p {
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(320px, 380px) 1fr;
+  }
+
+  .column-form {
+    position: sticky;
+    top: var(--space-4);
+  }
+}
+
+.column {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+.card h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.1rem;
+}
+
+/* ---------- form ---------- */
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+  min-width: 0;
+}
+
+.field label,
+legend {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: var(--text);
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 0.6rem var(--space-2);
+  min-height: 44px; /* touch target */
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+input[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+
+:is(input, select, textarea, button):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.field-row {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 420px) {
+  .field-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.field-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.field-hint.warn {
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  padding: var(--space-1) var(--space-2);
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+button {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+button.danger {
+  background: var(--danger);
+  color: var(--danger-text);
+  border-color: var(--danger);
+  font-weight: 600;
+}
+
+button.ghost {
+  background: transparent;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------- filters ---------- */
+
+.filter-bar fieldset {
+  border: 0;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.chip {
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.counts {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* ---------- list ---------- */
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.task-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.task-item.is-done {
+  border-left-color: var(--low);
+  background: var(--surface-sunken);
+}
+
+.task-item.is-editing {
+  outline: 2px dashed var(--accent);
+}
+
+.task-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.task-check input {
+  /* WCAG 2.5.8 (AA) asks for a target of at least 24x24 CSS px. */
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.task-item.is-done .task-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.task-description {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.badge {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.15rem var(--space-2);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+}
+
+.badge.priority-high {
+  color: var(--high);
+  background: var(--high-bg);
+  border-color: currentColor;
+}
+
+.badge.priority-medium {
+  color: var(--medium);
+  background: var(--medium-bg);
+  border-color: currentColor;
+}
+
+.badge.priority-low {
+  color: var(--low);
+  background: var(--low-bg);
+  border-color: currentColor;
+}
+
+.badge.due.is-overdue {
+  color: var(--high);
+  background: var(--high-bg);
+  border-color: currentColor;
+}
+
+.badge.due.is-today {
+  color: var(--medium);
+  background: var(--medium-bg);
+  border-color: currentColor;
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.task-actions button {
+  padding: 0 var(--space-3);
+  flex: 1 1 auto;
+}
+
+/*
+ * In a row, delete is an outline button: the loudest thing on a card should not
+ * be its destructive action. Solid red is kept for the confirmation dialog,
+ * where it is the deliberate answer to a question.
+ */
+.task-actions button.danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.task-actions button.danger:hover {
+  background: var(--danger);
+  color: var(--danger-text);
+  filter: none;
+}
+
+@media (min-width: 560px) {
+  .task-actions button {
+    flex: 0 0 auto;
+  }
+}
+
+/* ---------- states ---------- */
+
+.empty-state,
+.loading-state,
+.error-state {
+  text-align: center;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+}
+
+.error-state {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+/* ---------- toast + dialog ---------- */
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.toast-warning {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: currentColor;
+}
+
+.toast-error {
+  background: var(--high-bg);
+  color: var(--high);
+  border-color: currentColor;
+}
+
+.toast-close {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: inherit;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 55%);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  z-index: 10;
+}
+
+.dialog {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  max-width: 420px;
+  width: 100%;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dialog h2 {
+  margin: 0;
+}
+
+.dialog p {
+  margin: 0;
+  color: var(--text-muted);
+}

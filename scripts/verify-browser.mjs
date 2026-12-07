@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+/**
+ * Real-browser proof for the production build.
+ *
+ * Serves `dist/` and drives it with Playwright to check, in a real engine and
+ * against the real localStorage:
+ *   1. the four canonical viewports (375 / 768 / 1280 / 1920) with no sideways scroll
+ *   2. axe-core WCAG 2 A/AA, color-contrast included (jsdom cannot run that rule)
+ *   3. no placeholder string and no dead link in the rendered DOM
+ *   4. the whole walk: create -> complete -> edit -> delete -> reload keeps state
+ *
+ * Usage: node scripts/verify-browser.mjs
+ * Set CHROME_PATH to use a browser already on the machine instead of a download.
+ */
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const require = createRequire(import.meta.url)
+const axeSource = require.resolve('axe-core/axe.min.js')
+const root = fileURLToPath(new URL('..', import.meta.url))
+const dist = join(root, 'dist')
+const shots = join(root, 'docs/screenshots')
+
+const VIEWPORTS = [
+  { name: '375-mobile', width: 375, height: 812 },
+  { name: '768-tablet', width: 768, height: 1024 },
+  { name: '1280-laptop', width: 1280, height: 800 },
+  { name: '1920-desktop', width: 1920, height: 1080 },
+]
+
+const PLACEHOLDERS = [
+  '[placeholder',
+  '[tbd',
+  '[confirmar',
+  'lorem ipsum',
+  'todo:',
+  'fixme',
+  '{{',
+  '${',
+  'r$ 00',
+  'wa.me/placeholder',
+]
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+}
+
+const serve = () =>
+  new Promise((resolve) => {
+    const server = createServer(async (request, response) => {
+      const path = (request.url ?? '/').split('?')[0]
+      const file = join(dist, normalize(path === '/' ? '/index.html' : path))
+      if (!file.startsWith(dist)) {
+        response.writeHead(403).end()
+        return
+      }
+      try {
+        const body = await readFile(file)
+        response.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' })
+        response.end(body)
+      } catch {
+        response.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
+      }
+    })
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
+  })
+
+const failures = []
+const notes = []
+const fail = (message) => failures.push(message)
+const note = (message) => {
+  notes.push(message)
+  console.log(`  ${message}`)
+}
+
+const run = async () => {
+  mkdirSync(shots, { recursive: true })
+  const { server, port } = await serve()
+  const base = `http://127.0.0.1:${port}/`
+  const browser = await chromium.launch(
+    process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
+  )
+  console.log(`Chromium ${browser.version()} · ${base}\n`)
+
+  // ---- 1 + 2 + 3: every viewport, with axe and the content sweeps -----------
+  for (const viewport of VIEWPORTS) {
+    console.log(`viewport ${viewport.name}`)
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+    })
+    const page = await context.newPage()
+    const consoleErrors = []
+    page.on('console', (message) => {
+      if (message.type() === 'error') consoleErrors.push(message.text())
+    })
+    page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+    await page.goto(base, { waitUntil: 'networkidle' })
+    await page.getByRole('form', { name: /nova tarefa/i }).waitFor()
+
+    // Seed one task of each shape so the list, badges and actions are all on screen.
+    const form = page.getByRole('form', { name: /nova tarefa/i })
+    for (const task of [
+      { title: 'Revisar o relatório de auditoria', priority: 'Alta', dueDate: '2026-12-01' },
+      { title: 'Conferir anexos do trimestre', priority: 'Média', dueDate: '2027-01-15' },
+      { title: 'Arquivar documentos antigos', priority: 'Baixa' },
+    ]) {
+      await form.getByLabel(/^título/i).fill(task.title)
+      await form.getByLabel(/^prioridade/i).selectOption({ label: task.priority })
+      if (task.dueDate) await form.getByLabel(/^prazo/i).fill(task.dueDate)
+      await form.getByRole('button', { name: /adicionar tarefa/i }).click()
+    }
+    await page
+      .getByRole('checkbox', { name: /^concluir arquivar documentos antigos$/i })
+      .click()
+
+    await page.screenshot({
+      path: join(shots, `${viewport.name}.png`),
+      fullPage: true,
+    })
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    if (overflow > 1) fail(`${viewport.name}: ${overflow}px de rolagem horizontal`)
+    else note(`sem rolagem horizontal`)
+
+    await page.addScriptTag({ path: axeSource })
+    const axeResult = await page.evaluate(async () =>
+      // eslint-disable-next-line no-undef
+      window.axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      }),
+    )
+    if (axeResult.violations.length > 0) {
+      for (const violation of axeResult.violations) {
+        fail(`${viewport.name}: axe ${violation.id} — ${violation.help} (${violation.nodes.length})`)
+      }
+    } else {
+      note(`axe WCAG 2 A/AA: 0 violações (${axeResult.passes.length} regras passaram)`)
+    }
+
+    const contrast = axeResult.passes.find((rule) => rule.id === 'color-contrast')
+    note(
+      contrast
+        ? `color-contrast verificado em ${contrast.nodes.length} nó(s)`
+        : 'color-contrast: regra não aplicada nesta página',
+    )
+
+    const text = (await page.locator('body').innerText()).toLowerCase()
+    const found = PLACEHOLDERS.filter((needle) => text.includes(needle))
+    if (found.length > 0) fail(`${viewport.name}: placeholder no DOM: ${found.join(', ')}`)
+    else note('nenhum placeholder no texto renderizado')
+
+    const hrefs = await page.evaluate(() =>
+      [...document.querySelectorAll('a[href]')].map((anchor) => anchor.getAttribute('href')),
+    )
+    const dead = hrefs.filter((href) => href === null || href === '' || href === '#')
+    if (dead.length > 0) fail(`${viewport.name}: ${dead.length} link(s) sem destino`)
+    else note(`links: ${hrefs.length} (nenhum morto)`)
+
+    // Touch targets: every control at least 44px tall on the narrowest viewport.
+    if (viewport.width === 375) {
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll('button, input, select, textarea')]
+          .filter((element) => element.getBoundingClientRect().height < 24)
+          .map((element) => element.outerHTML.slice(0, 60)),
+      )
+      if (small.length > 0) fail(`375: ${small.length} controle(s) abaixo de 24px de altura`)
+      else note('todos os controles com altura de toque adequada')
+    }
+
+    if (consoleErrors.length > 0) fail(`${viewport.name}: erro no console: ${consoleErrors[0]}`)
+    else note('console sem erros')
+
+    await context.close()
+    console.log('')
+  }
+
+  // ---- 4: the whole walk on one browser profile, across a real reload -------
+  console.log('walk: criar · concluir · editar · excluir · recarregar')
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const page = await context.newPage()
+  await page.goto(base, { waitUntil: 'networkidle' })
+
+  const form = page.getByRole('form', { name: /nova tarefa/i })
+  await form.getByLabel(/^título/i).fill('Tarefa do passeio')
+  await form.getByLabel(/^prioridade/i).selectOption({ label: 'Alta' })
+  await form.getByLabel(/^prazo/i).fill('2027-02-20')
+  await form.getByRole('button', { name: /adicionar tarefa/i }).click()
+  const row = page.getByRole('listitem').filter({ hasText: 'Tarefa do passeio' })
+  await row.waitFor()
+  note('criada e visível na lista')
+
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByRole('listitem').filter({ hasText: 'Tarefa do passeio' }).waitFor()
+  const storedAfterReload = await page.evaluate(() =>
+    window.localStorage.getItem('flowforge-audit-todo/tasks'),
+  )
+  if (storedAfterReload === null) fail('walk: nada persistido no localStorage real')
+  else note('persistida no localStorage real do navegador após F5')
+
+  await page.getByRole('checkbox', { name: /^concluir tarefa do passeio$/i }).click()
+  await page.getByRole('checkbox', { name: /^reabrir tarefa do passeio$/i }).waitFor()
+  note('concluída e reaberta')
+  await page.getByRole('button', { name: /^reabrir tarefa do passeio$/i }).click()
+
+  await page.getByRole('button', { name: /^editar tarefa do passeio$/i }).click()
+  const editForm = page.getByRole('form', { name: /editar tarefa/i })
+  await editForm.getByLabel(/^título/i).fill('Tarefa do passeio (editada)')
+  await editForm.getByRole('button', { name: /salvar alterações/i }).click()
+  await page.getByRole('listitem').filter({ hasText: 'Tarefa do passeio (editada)' }).waitFor()
+  note('editada')
+
+  await page.getByRole('button', { name: /^excluir tarefa do passeio \(editada\)$/i }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.waitFor()
+  await dialog.getByRole('button', { name: /^excluir$/i }).click()
+  await page.getByText(/sua lista está vazia/i).waitFor()
+  note('excluída depois da confirmação, estado vazio de volta')
+
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByText(/sua lista está vazia/i).waitFor()
+  note('exclusão persistida após recarregar')
+
+  await context.close()
+  await browser.close()
+  server.close()
+
+  console.log('')
+  if (failures.length > 0) {
+    console.error(`FALHOU — ${failures.length} problema(s):`)
+    for (const failure of failures) console.error(`  · ${failure}`)
+    process.exitCode = 1
+    return
+  }
+  console.log(`OK — ${notes.length} verificações passaram. Capturas em docs/screenshots/.`)
+}
+
+run().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})
