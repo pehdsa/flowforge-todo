@@ -513,3 +513,23 @@ button:disabled {
   margin: 0;
   color: var(--text-muted);
 }
+
+/* Undo notice (#2): action button and countdown inside the toast. */
+.toast-action {
+  margin-inline-start: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.toast-countdown {
+  margin-inline-start: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}

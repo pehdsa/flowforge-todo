@@ -30,6 +30,8 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
     updateTask,
     toggleTask,
     removeTask,
+    undoRemove,
+    expireUndo,
     dismissNotice,
     retry,
   } = useTasks(storage)
@@ -66,7 +68,14 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
         <p>Suas tarefas ficam salvas neste navegador. Sem servidor, sem conta.</p>
       </header>
 
-      {notice !== null && <Toast notice={notice} onDismiss={dismissNotice} />}
+      {notice !== null && (
+        <Toast
+          notice={notice}
+          onDismiss={dismissNotice}
+          onUndo={undoRemove}
+          onExpire={expireUndo}
+        />
+      )}
 
       {phase === 'loading' && (
         <div className="card loading-state" role="status" aria-live="polite">
