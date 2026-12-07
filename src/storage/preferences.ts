@@ -9,11 +9,15 @@ const isThemeChoice = (value: unknown): value is ThemeChoice =>
 /**
  * Reads the stored theme choice. The preference is secondary: a blocked or
  * corrupt store falls back to 'system' instead of raising, unlike taskStorage's
- * errors, which the app does need to know about.
+ * errors, which the app does need to know about. `storage` is resolved to
+ * `window.localStorage` *inside* the try: some browsers (Safari private
+ * mode, historically) throw on the property access itself, not just on
+ * getItem/setItem, and a default parameter would evaluate that access
+ * before the function body — and this try — ever runs.
  */
-export const loadThemeChoice = (storage: Storage = window.localStorage): ThemeChoice => {
+export const loadThemeChoice = (storage?: Storage): ThemeChoice => {
   try {
-    const value = storage.getItem(THEME_STORAGE_KEY)
+    const value = (storage ?? window.localStorage).getItem(THEME_STORAGE_KEY)
     return isThemeChoice(value) ? value : 'system'
   } catch {
     return 'system'
@@ -21,9 +25,10 @@ export const loadThemeChoice = (storage: Storage = window.localStorage): ThemeCh
 }
 
 /** Swallows a blocked or full store: the choice still applies for this tab. */
-export const saveThemeChoice = (choice: ThemeChoice, storage: Storage = window.localStorage): void => {
+export const saveThemeChoice = (choice: ThemeChoice, storage?: Storage): void => {
   try {
-    storage.setItem(THEME_STORAGE_KEY, choice)
+    const target = storage ?? window.localStorage
+    target.setItem(THEME_STORAGE_KEY, choice)
   } catch {
     // Storage is unavailable; the in-memory choice already applied.
   }
