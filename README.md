@@ -94,7 +94,8 @@ Não existe conversão de fuso horário em lugar nenhum, então uma tarefa não 
 **O "hoje" é injetável.** `App` recebe `today` e `useTasks` recebe o `Storage`. Os testes nunca leem
 o relógio da máquina nem o armazenamento real por acidente — e o que roda no navegador usa os padrões.
 
-**CSS puro com variáveis.** Um único arquivo, tema claro e escuro por `prefers-color-scheme`,
+**CSS puro com variáveis.** Um único arquivo, tema claro e escuro por `data-theme` no `<html>`
+(escolha da pessoa: Sistema/Claro/Escuro; `Sistema` segue `prefers-color-scheme`, inclusive ao vivo),
 tipografia do sistema (nenhuma fonte web, logo nenhum FOIT/FOUT). Um breakpoint em 900 px: coluna
 única no celular, formulário fixo ao lado da lista no desktop.
 
