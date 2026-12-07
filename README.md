@@ -143,7 +143,8 @@ de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
 
 - **Um navegador, um dispositivo.** Os dados vivem no `localStorage` daquele navegador. Não há
   sincronização entre aparelhos, entre perfis, nem entre Safari e Chrome na mesma máquina. Limpar os
-  dados do site apaga a lista — e não existe backup.
+  dados do site apaga a lista. O backup é manual: **Exportar tarefas** baixa um arquivo JSON e
+  **Importar tarefas** o lê de volta, substituindo a lista (com confirmação).
 - **Sem conta e sem servidor** — foi o pedido. Qualquer pessoa com acesso ao navegador vê a lista.
 - **Navegação privada pode recusar o armazenamento.** O app detecta e mostra o estado de erro; as
   alterações continuam valendo na aba aberta, mas não sobrevivem ao fechamento.
