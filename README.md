@@ -3,7 +3,8 @@
 Lista de tarefas que roda inteira no navegador. Sem backend, sem conta, sem serviço externo:
 as tarefas ficam no `localStorage` da própria máquina.
 
-![A tela em 1280 px](docs/screenshots/1280-laptop.png)
+![A tela em 1280 px, tema claro](docs/screenshots/light-1280-laptop.png)
+![A tela em 1280 px, tema escuro](docs/screenshots/dark-1280-laptop.png)
 
 ## Como executar
 
@@ -45,6 +46,9 @@ CHROME_PATH="/caminho/para/o/chrome" npm run verify:browser
 - **Persistir** — tudo volta igual depois de recarregar a página.
 - **Estados** — vazio, carregando e erro são telas distintas; o vazio "não há nada" é diferente do
   vazio "nenhum resultado para esses filtros".
+- **Tema** — Sistema / Claro / Escuro, no cabeçalho; `Sistema` segue o sistema operacional e reage a
+  uma mudança ao vivo, sem recarregar. A escolha fica em sua própria chave de `localStorage`,
+  separada das tarefas.
 
 ### Validação e mensagens
 
@@ -107,7 +111,7 @@ próximo. Ordenar à mão não estava no pedido e seria mais superfície para po
 npm test
 ```
 
-**68 testes em 4 arquivos**, todos verdes:
+**75 testes em 5 arquivos**, todos verdes:
 
 | Arquivo | Cobre |
 | --- | --- |
@@ -115,6 +119,7 @@ npm test
 | `tests/storage.test.ts` (10) | ida e volta no armazenamento, formato antigo, registros corrompidos, JSON inválido, versão futura, armazenamento bloqueado |
 | `tests/app.test.tsx` (31) | os fluxos pela interface: **criação, conclusão, edição, exclusão com confirmação, filtros, pesquisa e persistência** |
 | `tests/a11y.test.tsx` (6) | axe-core (WCAG 2 A/AA) em três telas e os caminhos só-teclado |
+| `tests/theme.test.tsx` (7) | Sistema/Claro/Escuro, persistência entre remounts, reação ao vivo ao `matchMedia`, armazenamento bloqueado (no método e na própria propriedade), navegação por teclado |
 
 As asserções são por papel e rótulo (`getByRole`, `getByLabelText`), nunca por classe CSS ou
 estrutura de DOM. O teste de persistência não verifica "o `setItem` foi chamado": ele **desmonta o
@@ -123,18 +128,23 @@ grava no `localStorage` de verdade e lê a chave resultante.
 
 ### Prova em navegador real
 
-`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **31 itens**:
+`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **68 itens**:
 
-- os quatro viewports canônicos (375 / 768 / 1280 / 1920), sem rolagem horizontal em nenhum;
-- **axe-core WCAG 2 A/AA: 0 violações**, com a regra `color-contrast` ativa (46 nós por viewport) —
-  essa regra não roda em jsdom, só em um navegador que realmente pinta;
+- os quatro viewports canônicos (375 / 768 / 1280 / 1920), em **cada tema** (claro e escuro), cada
+  escolha explícita forçada contra o esquema de cor **oposto** do sistema operacional — a prova é
+  que a escolha da pessoa vence o sistema, não que ela concorda com ele por acaso;
+- **axe-core WCAG 2 A/AA: 0 violações em cada tema**, com a regra `color-contrast` ativa (49 nós por
+  viewport) — essa regra não roda em jsdom, só em um navegador que realmente pinta;
+- uma passada extra para `Sistema`: carrega com o SO no claro e muda para escuro ao vivo
+  (`page.emulateMedia`, sem recarregar), provando a reação em tempo real num motor de verdade;
 - nenhum texto de placeholder e nenhum link sem destino no DOM renderizado;
 - nenhum erro no console;
-- altura de toque dos controles em 375 px;
+- altura de toque dos controles em 375 px (inclui os três rádios do controle de tema, 24 px);
 - o passeio inteiro: criar → recarregar (persistiu) → concluir → reabrir → editar → excluir com
   confirmação → recarregar (a exclusão persistiu).
 
-As capturas ficam em `docs/screenshots/` e são regeradas a cada execução. Último resultado: **31/31**.
+As capturas ficam em `docs/screenshots/`, uma por tema e viewport (`light-*.png` / `dark-*.png`), e
+são regeradas a cada execução. Último resultado: **68/68**.
 
 Dois defeitos reais saíram dessa execução e já estão corrigidos: checkbox de 22 px (abaixo do mínimo
 de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
