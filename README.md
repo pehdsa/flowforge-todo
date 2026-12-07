@@ -147,7 +147,7 @@ de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
 - **Sem conta e sem servidor** — foi o pedido. Qualquer pessoa com acesso ao navegador vê a lista.
 - **Navegação privada pode recusar o armazenamento.** O app detecta e mostra o estado de erro; as
   alterações continuam valendo na aba aberta, mas não sobrevivem ao fechamento.
-- **Sem exportar/importar, sem desfazer.** A exclusão é definitiva depois da confirmação.
+- **Sem exportar/importar.** Desfazer existe só para a última exclusão, por 10 segundos; depois disso, ou ao recarregar a página, a exclusão é definitiva.
 - **Sem anexos, sem subtarefas, sem recorrência, sem lembretes** e sem ordenação manual.
 - **Sem notificação de prazo**: uma tarefa atrasada é marcada na lista e contada, mas nada avisa
   fora do app.

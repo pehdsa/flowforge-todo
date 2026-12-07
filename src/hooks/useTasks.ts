@@ -15,7 +15,12 @@ export interface TasksState {
   /** A blocking read failure: the list could not be loaded at all. */
   error: string | null
   /** A non-blocking notice: saved, dropped records, a failed write. */
-  notice: { kind: 'info' | 'warning' | 'error'; message: string } | null
+  notice: { kind: 'info' | 'warning' | 'error' | 'undo'; message: string } | null
+  /**
+   * The last removed task and where it sat. Ephemeral by design: it lives only in
+   * memory and is never part of what saveTasks writes, so a reload confirms the delete.
+   */
+  undoable: { task: Task; index: number } | null
 }
 
 type Action =
@@ -25,21 +30,31 @@ type Action =
   | { type: 'update'; id: string; draft: TaskDraft }
   | { type: 'toggle'; id: string }
   | { type: 'remove'; id: string }
+  | { type: 'undoRemove' }
+  | { type: 'expireUndo' }
   | { type: 'notice'; notice: TasksState['notice'] }
   | { type: 'retry' }
 
-const initialState: TasksState = { phase: 'loading', tasks: [], error: null, notice: null }
+const initialState: TasksState = { phase: 'loading', tasks: [], error: null, notice: null, undoable: null }
 
 const titleOf = (tasks: readonly Task[], id: string): string =>
   tasks.find((task) => task.id === id)?.title ?? 'Tarefa'
 
-export const tasksReducer = (state: TasksState, action: Action): TasksState => {
+/** An undoable delete only lives while its own notice is on screen. */
+const settle = (next: TasksState): TasksState =>
+  next.undoable !== null && next.notice?.kind !== 'undo' ? { ...next, undoable: null } : next
+
+export const tasksReducer = (state: TasksState, action: Action): TasksState =>
+  settle(reduce(state, action))
+
+const reduce = (state: TasksState, action: Action): TasksState => {
   switch (action.type) {
     case 'loaded':
       return {
         phase: 'ready',
         tasks: action.tasks,
         error: null,
+        undoable: null,
         notice:
           action.dropped > 0
             ? {
@@ -49,7 +64,14 @@ export const tasksReducer = (state: TasksState, action: Action): TasksState => {
             : null,
       }
     case 'loadFailed':
-      return { ...state, phase: 'error', tasks: [], error: action.message, notice: null }
+      return {
+        ...state,
+        phase: 'error',
+        tasks: [],
+        error: action.message,
+        notice: null,
+        undoable: null,
+      }
     case 'retry':
       return { ...initialState }
     case 'create': {
@@ -91,13 +113,32 @@ export const tasksReducer = (state: TasksState, action: Action): TasksState => {
       }
     }
     case 'remove': {
-      const title = titleOf(state.tasks, action.id)
+      const index = state.tasks.findIndex((task) => task.id === action.id)
+      if (index === -1) return state
+      const task = state.tasks[index]
+      if (task === undefined) return state
+      // A second delete replaces `undoable`, which makes the first one final.
       return {
         ...state,
-        tasks: state.tasks.filter((task) => task.id !== action.id),
-        notice: { kind: 'info', message: `Tarefa "${title}" excluída.` },
+        tasks: state.tasks.filter((candidate) => candidate.id !== action.id),
+        notice: { kind: 'undo', message: `Tarefa "${task.title}" excluída.` },
+        undoable: { task, index },
       }
     }
+    case 'undoRemove': {
+      if (state.undoable === null) return state
+      const { task, index } = state.undoable
+      const tasks = [...state.tasks]
+      tasks.splice(Math.min(index, tasks.length), 0, task)
+      return {
+        ...state,
+        tasks,
+        undoable: null,
+        notice: { kind: 'info', message: `Tarefa "${task.title}" restaurada.` },
+      }
+    }
+    case 'expireUndo':
+      return { ...state, undoable: null, notice: state.notice?.kind === 'undo' ? null : state.notice }
     case 'notice':
       return { ...state, notice: action.notice }
     default:
@@ -117,6 +158,8 @@ export interface UseTasks extends TasksState {
   updateTask: (id: string, draft: TaskDraft) => void
   toggleTask: (id: string) => void
   removeTask: (id: string) => void
+  undoRemove: () => void
+  expireUndo: () => void
   dismissNotice: () => void
   retry: () => void
 }
@@ -174,6 +217,8 @@ export const useTasks = (storage?: Storage): UseTasks => {
     ),
     toggleTask: useCallback((id: string) => dispatch({ type: 'toggle', id }), []),
     removeTask: useCallback((id: string) => dispatch({ type: 'remove', id }), []),
+    undoRemove: useCallback(() => dispatch({ type: 'undoRemove' }), []),
+    expireUndo: useCallback(() => dispatch({ type: 'expireUndo' }), []),
     dismissNotice: useCallback(() => dispatch({ type: 'notice', notice: null }), []),
     retry: useCallback(() => dispatch({ type: 'retry' }), []),
   }
