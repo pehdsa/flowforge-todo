@@ -24,6 +24,8 @@ interface TaskFormProps {
   onUpdate: (id: string, draft: TaskDraft) => void
   onCancelEdit: () => void
   disabled?: boolean
+  /** Forwarded to the title field, so the N shortcut can focus it (#4). */
+  titleRef?: React.Ref<HTMLInputElement>
 }
 
 export const TaskForm = ({
@@ -32,6 +34,7 @@ export const TaskForm = ({
   onUpdate,
   onCancelEdit,
   disabled = false,
+  titleRef,
 }: TaskFormProps) => {
   const [draft, setDraft] = useState<TaskDraft>(emptyDraft)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -90,7 +93,9 @@ export const TaskForm = ({
         </label>
         <input
           id={ids.title}
+          ref={titleRef}
           name="title"
+          aria-keyshortcuts="N"
           value={draft.title}
           maxLength={TITLE_MAX + 20}
           required

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { sortTasks, todayIsoDay, type IsoDay, type Task, type TaskDraft } from './domain/task'
 import {
   applyFilters,
@@ -8,12 +8,14 @@ import {
   type Filters,
 } from './domain/filtering'
 import { useTasks } from './hooks/useTasks'
+import { useHotkeys } from './hooks/useHotkeys'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { FilterBar } from './components/FilterBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { Toast } from './components/Toast'
 import { TransferBar } from './components/TransferBar'
+import { HotkeyHelp } from './components/HotkeyHelp'
 
 interface AppProps {
   /** Injected in tests so results never depend on the real clock or on the real store. */
@@ -42,6 +44,37 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
   const [filters, setFilters] = useState<Filters>(defaultFilters)
   const [editing, setEditing] = useState<Task | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  // Keyboard shortcuts (#4). Escape cascades one step: dialog, then edit, then search.
+  useHotkeys({
+    n: () => {
+      if (pendingDelete !== null || titleRef.current === null) return false
+      titleRef.current.focus()
+      return true
+    },
+    '/': () => {
+      if (pendingDelete !== null || searchRef.current === null) return false
+      searchRef.current.focus()
+      return true
+    },
+    Escape: () => {
+      if (pendingDelete !== null) {
+        setPendingDelete(null)
+        return true
+      }
+      if (editing !== null) {
+        setEditing(null)
+        return true
+      }
+      if (filters.query !== '') {
+        setFilters({ ...filters, query: '' })
+        return true
+      }
+      return false
+    },
+  })
 
   const visible = useMemo(
     () => sortTasks(applyFilters(tasks, filters, today)),
@@ -109,6 +142,7 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
               onCreate={handleCreate}
               onUpdate={handleUpdate}
               onCancelEdit={() => setEditing(null)}
+              titleRef={titleRef}
             />
             <TransferBar
               tasks={tasks}
@@ -119,6 +153,7 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
               }}
               onRefused={(message) => notify({ kind: 'error', message })}
             />
+            <HotkeyHelp />
           </div>
 
           <div className="column column-list">
@@ -128,6 +163,7 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
               onChange={setFilters}
               onClear={() => setFilters(defaultFilters())}
               canClear={filtering}
+              searchRef={searchRef}
             />
             <TaskList
               tasks={visible}
