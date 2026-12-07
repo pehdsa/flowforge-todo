@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Task } from '../domain/task'
+import { csvFileName, tasksToCsv } from '../domain/csv'
 import { exportFileName, parseImport, serialize } from '../domain/transfer'
 import { deliverFile } from '../platform/deliverFile'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -21,6 +22,9 @@ export const TransferBar = ({ tasks, today, onReplace, onRefused }: TransferBarP
   const [pending, setPending] = useState<Pending | null>(null)
 
   const handleExport = () => deliverFile(exportFileName(today), serialize(tasks))
+
+  const handleExportCsv = () =>
+    deliverFile(csvFileName(today), tasksToCsv(tasks), 'text/csv;charset=utf-8')
 
   const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -60,6 +64,14 @@ export const TransferBar = ({ tasks, today, onReplace, onRefused }: TransferBarP
       <button type="button" onClick={handleExport}>
         Exportar tarefas
       </button>
+      <button
+        type="button"
+        onClick={handleExportCsv}
+        disabled={tasks.length === 0}
+        aria-describedby={tasks.length === 0 ? 'csv-empty-hint' : undefined}
+      >
+        Exportar CSV
+      </button>
       <label className="transfer-import">
         Importar tarefas
         <input type="file" accept="application/json" onChange={handleFile} />
@@ -67,6 +79,11 @@ export const TransferBar = ({ tasks, today, onReplace, onRefused }: TransferBarP
       <p className="field-hint">
         Baixe um arquivo JSON para guardar sua lista ou levá-la a outro navegador.
       </p>
+      {tasks.length === 0 && (
+        <p className="field-hint" id="csv-empty-hint">
+          Exportar CSV fica disponível quando houver ao menos uma tarefa.
+        </p>
+      )}
       {pending !== null && (
         <ConfirmDialog
           title="Importar tarefas"
