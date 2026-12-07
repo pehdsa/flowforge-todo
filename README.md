@@ -112,7 +112,7 @@ próximo. Ordenar à mão não estava no pedido e seria mais superfície para po
 npm test
 ```
 
-**118 testes em 8 arquivos**, todos verdes:
+**139 testes em 9 arquivos**, todos verdes:
 
 | Arquivo | Cobre |
 | --- | --- |
@@ -123,6 +123,7 @@ npm test
 | `tests/theme.test.tsx` (7) | Sistema/Claro/Escuro, persistência entre remounts, reação ao vivo ao `matchMedia`, armazenamento bloqueado (no método e na própria propriedade), navegação por teclado |
 | `tests/hotkeys.test.tsx` (14) | atalhos de teclado (`N` foca o título, `/` foca a pesquisa, `Esc` em cascata), inertes dentro de um campo de texto ou com qualquer diálogo `aria-modal` aberto, dica visível dos atalhos |
 | `tests/transfer.test.tsx` (18) | exportar/importar tarefas em JSON: ida e volta, nome do arquivo por dia, validação (formato antigo, versão futura, registros corrompidos contados), confirmação na interface antes de substituir a lista |
+| `tests/csv.test.tsx` (21) | exportar CSV: BOM UTF-8 e cabeçalho, escape RFC 4180 (conferido em um parser CSV real), proteção contra injeção de fórmula, rótulos em português, `deliverFile` sem revogar a URL de forma síncrona, botão desabilitado com a lista vazia |
 | `tests/undo.test.tsx` (11) | desfazer exclusão por 10 s: contagem regressiva visível, restauração com id/status/prioridade/prazo/posição, persistência correta dentro e fora da janela, cascata de duas exclusões, anúncio por `role="status"` |
 
 As asserções são por papel e rótulo (`getByRole`, `getByLabelText`), nunca por classe CSS ou
@@ -153,7 +154,7 @@ grava no `localStorage` de verdade e lê a chave resultante.
   → recarregar (lista idêntica) → um arquivo inválido é recusado sem derrubar a lista.
 
 As capturas ficam em `docs/screenshots/`, uma por tema e viewport (`light-*.png` / `dark-*.png`), e
-são regeradas a cada execução. Último resultado: **76/76**.
+são regeradas a cada execução. Último resultado: **77/77**.
 
 Dois defeitos reais saíram dessa execução e já estão corrigidos: checkbox de 22 px (abaixo do mínimo
 de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
@@ -162,7 +163,7 @@ de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
 
 - **Um navegador, um dispositivo.** Os dados vivem no `localStorage` daquele navegador. Não há
   sincronização entre aparelhos, entre perfis, nem entre Safari e Chrome na mesma máquina. Limpar os
-  dados do site apaga a lista. O backup é manual: **Exportar tarefas** baixa um arquivo JSON e
+  dados do site apaga a lista. O backup é manual: **Exportar tarefas** baixa um arquivo JSON (e **Exportar CSV**, uma planilha em UTF-8 com BOM, só para leitura) e
   **Importar tarefas** o lê de volta, substituindo a lista (com confirmação).
 - **Sem conta e sem servidor** — foi o pedido. Qualquer pessoa com acesso ao navegador vê a lista.
 - **Navegação privada pode recusar o armazenamento.** O app detecta e mostra o estado de erro; as
