@@ -14,7 +14,7 @@ feature, so E, F and G are ACE's choice, and the founder ratifies or refuses tha
 Words: docs/palavras-do-founder-sprint-02.md@0e080ceeb4982b63242e59f835046690677c35ed
 
 
-Sprint 01 delivered M2 (#1 export/import, #2 undo) and M3 (#3 theme, #4 keyboard shortcuts). The
+Sprint 01 delivered M2 (#1 export/import, #2 undo) and most of M3 (#4 keyboard shortcuts merged; #3 theme is in its final review as PR #9). The
 roadmap's **M4** listed: sync between tabs, CSV export, manual ordering, i18n.
 
 | M4 item | Decision | Why |
