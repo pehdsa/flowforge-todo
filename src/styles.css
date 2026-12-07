@@ -1,6 +1,15 @@
 /*
  * Tokens. Contrast pairs were chosen to clear WCAG AA 4.5:1 for body text
  * against their own surface, in both schemes.
+ *
+ * The --dark-* values below are the only place the dark palette's colors are
+ * written. Both :root[data-theme='dark'] (the person's explicit choice, which
+ * must hold regardless of what the OS prefers) and the @media-scoped
+ * :root[data-theme='system'] (follows the OS only under 'system' — an
+ * explicit choice cannot be expressed through @media alone) just alias the
+ * public tokens to these, so a color change can never drift between the two:
+ * there is one value to edit, even though CSS still needs two rules for the
+ * two different conditions that select it.
  */
 :root {
   --surface: #ffffff;
@@ -27,27 +36,71 @@
   --space-4: 1rem;
   --space-5: 1.5rem;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --dark-surface: #171a21;
+  --dark-surface-sunken: #11141a;
+  --dark-border: #3a4152;
+  --dark-text: #f2f4f8;
+  --dark-text-muted: #b2bacd;
+  --dark-accent: #7ba4ff;
+  --dark-accent-text: #0b0e14;
+  --dark-danger: #ff9a9d;
+  --dark-danger-text: #2b0608;
+  --dark-warn-bg: #3b2f12;
+  --dark-warn-text: #ffd98a;
+  --dark-high: #ffb3b5;
+  --dark-high-bg: #40201f;
+  --dark-medium: #ffd98a;
+  --dark-medium-bg: #3b2f12;
+  --dark-low: #a9e4c6;
+  --dark-low-bg: #16342a;
+}
+
+/*
+ * data-theme is set on <html> before first paint (index.html) and kept live
+ * by useTheme.ts; :root with no data-theme attribute set — reachable only
+ * with JavaScript disabled, since both always set it — falls back to the
+ * light tokens above.
+ */
+:root[data-theme='dark'] {
+  --surface: var(--dark-surface);
+  --surface-sunken: var(--dark-surface-sunken);
+  --border: var(--dark-border);
+  --text: var(--dark-text);
+  --text-muted: var(--dark-text-muted);
+  --accent: var(--dark-accent);
+  --accent-text: var(--dark-accent-text);
+  --danger: var(--dark-danger);
+  --danger-text: var(--dark-danger-text);
+  --warn-bg: var(--dark-warn-bg);
+  --warn-text: var(--dark-warn-text);
+  --high: var(--dark-high);
+  --high-bg: var(--dark-high-bg);
+  --medium: var(--dark-medium);
+  --medium-bg: var(--dark-medium-bg);
+  --low: var(--dark-low);
+  --low-bg: var(--dark-low-bg);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #171a21;
-    --surface-sunken: #11141a;
-    --border: #3a4152;
-    --text: #f2f4f8;
-    --text-muted: #b2bacd;
-    --accent: #7ba4ff;
-    --accent-text: #0b0e14;
-    --danger: #ff9a9d;
-    --danger-text: #2b0608;
-    --warn-bg: #3b2f12;
-    --warn-text: #ffd98a;
-    --high: #ffb3b5;
-    --high-bg: #40201f;
-    --medium: #ffd98a;
-    --medium-bg: #3b2f12;
-    --low: #a9e4c6;
-    --low-bg: #16342a;
+  :root[data-theme='system'] {
+    --surface: var(--dark-surface);
+    --surface-sunken: var(--dark-surface-sunken);
+    --border: var(--dark-border);
+    --text: var(--dark-text);
+    --text-muted: var(--dark-text-muted);
+    --accent: var(--dark-accent);
+    --accent-text: var(--dark-accent-text);
+    --danger: var(--dark-danger);
+    --danger-text: var(--dark-danger-text);
+    --warn-bg: var(--dark-warn-bg);
+    --warn-text: var(--dark-warn-text);
+    --high: var(--dark-high);
+    --high-bg: var(--dark-high-bg);
+    --medium: var(--dark-medium);
+    --medium-bg: var(--dark-medium-bg);
+    --low: var(--dark-low);
+    --low-bg: var(--dark-low-bg);
   }
 }
 
@@ -70,6 +123,14 @@ body {
   padding: var(--space-4);
 }
 
+.app-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .app-header h1 {
   margin: 0 0 var(--space-1);
   font-size: clamp(1.4rem, 1.1rem + 1.2vw, 2rem);
@@ -78,6 +139,42 @@ body {
 .app-header p {
   margin: 0 0 var(--space-4);
   color: var(--text-muted);
+}
+
+/* ---------- theme toggle ---------- */
+
+.theme-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.theme-option:has(input:checked) {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.theme-option input {
+  /* WCAG 2.5.8 (AA) asks for a target of at least 24x24 CSS px. */
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: 0 0 auto;
+  margin: 0;
 }
 
 .layout {

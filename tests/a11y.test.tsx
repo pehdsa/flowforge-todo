@@ -52,7 +52,8 @@ describe('accessibility (axe-core, WCAG 2 A/AA)', () => {
 describe('keyboard-only paths', () => {
   it('creates a task without a mouse', async () => {
     const { user } = await renderApp()
-    await user.tab() // first focusable in the form is the title
+    await user.tab() // the header's theme toggle is the page's first focusable, landing on its checked radio
+    await user.tab() // then the title field, the form's first focusable
     expect(within(taskForm()).getByLabelText(/^título/i)).toHaveFocus()
     await user.keyboard('Feito pelo teclado')
     await user.keyboard('{Enter}') // Enter in a text field submits the form

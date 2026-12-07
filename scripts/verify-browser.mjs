@@ -9,6 +9,14 @@
  *   3. no placeholder string and no dead link in the rendered DOM
  *   4. the whole walk: create -> complete -> edit -> delete -> reload keeps state
  *
+ * Checks 1-3 run once per THEME (light, dark) — 8 passes total. Each pass
+ * forces the explicit choice via localStorage AND sets the OS-level
+ * colorScheme to the opposite scheme, so a pass genuinely proves the
+ * person's choice overrides the system, not just that it happens to agree
+ * with it (acceptance criteria 1-2). This is also the only place the dark
+ * tokens are ever painted by a real engine, so color-contrast here is the
+ * real proof, not the jsdom-disabled stand-in in tests/a11y.test.tsx.
+ *
  * Usage: node scripts/verify-browser.mjs
  * Set CHROME_PATH to use a browser already on the machine instead of a download.
  */
@@ -33,6 +41,25 @@ const VIEWPORTS = [
   { name: '1280-laptop', width: 1280, height: 800 },
   { name: '1920-desktop', width: 1920, height: 1080 },
 ]
+
+const THEME_STORAGE_KEY = 'flowforge-audit-todo/theme'
+
+// Each theme's OS-level colorScheme is set to the OPPOSITE scheme: the proof
+// that matters is the explicit choice overriding the system, not matching it.
+const THEMES = [
+  { name: 'light', choice: 'light', systemColorScheme: 'dark' },
+  { name: 'dark', choice: 'dark', systemColorScheme: 'light' },
+]
+
+// Tracks :root's --surface in src/styles.css. The system pass reads this
+// computed value, not just the JS-written data-theme/color-scheme — those
+// two never touch the @media-scoped :root[data-theme='system'] rule that
+// actually paints Sistema's dark tokens, so checking only them would miss a
+// drift between that rule and :root[data-theme='dark']'s copy.
+// Chromium's computed-style serialization shortens a repeating-pair hex
+// (#ffffff -> #fff); #171a21 has no repeating pairs, so it survives as-is.
+const LIGHT_SURFACE = '#fff'
+const DARK_SURFACE = '#171a21'
 
 const PLACEHOLDERS = [
   '[placeholder',
@@ -84,7 +111,34 @@ const note = (message) => {
   console.log(`  ${message}`)
 }
 
+// index.html's anti-flash script and this file cannot import
+// THEME_STORAGE_KEY — one runs before any bundle loads, the other is this
+// standalone Node script — so each carries its own copy of the literal,
+// kept in sync only by a comment until now. This pins both copies to the
+// real export, so a rename of the key shows up as a failure here instead of
+// as a silent flash/miss.
+const checkThemeKeySync = async () => {
+  const prefsSource = await readFile(join(root, 'src/storage/preferences.ts'), 'utf8')
+  const canonical = prefsSource.match(/THEME_STORAGE_KEY\s*=\s*'([^']+)'/)?.[1] ?? null
+  if (canonical !== THEME_STORAGE_KEY) {
+    fail(
+      `THEME_STORAGE_KEY local ('${THEME_STORAGE_KEY}') não bate com ` +
+        `src/storage/preferences.ts ('${canonical}')`,
+    )
+  } else {
+    note(`THEME_STORAGE_KEY confere com src/storage/preferences.ts ('${canonical}')`)
+  }
+
+  const indexHtml = await readFile(join(root, 'index.html'), 'utf8')
+  if (!indexHtml.includes(`'${THEME_STORAGE_KEY}'`)) {
+    fail(`index.html não contém a chave '${THEME_STORAGE_KEY}'`)
+  } else {
+    note('index.html contém a mesma chave')
+  }
+}
+
 const run = async () => {
+  await checkThemeKeySync()
   mkdirSync(shots, { recursive: true })
   const { server, port } = await serve()
   const base = `http://127.0.0.1:${port}/`
@@ -93,49 +147,162 @@ const run = async () => {
   )
   console.log(`Chromium ${browser.version()} · ${base}\n`)
 
-  // ---- 1 + 2 + 3: every viewport, with axe and the content sweeps -----------
-  for (const viewport of VIEWPORTS) {
-    console.log(`viewport ${viewport.name}`)
-    const context = await browser.newContext({
-      viewport: { width: viewport.width, height: viewport.height },
-    })
-    const page = await context.newPage()
-    const consoleErrors = []
-    page.on('console', (message) => {
-      if (message.type() === 'error') consoleErrors.push(message.text())
-    })
-    page.on('pageerror', (error) => consoleErrors.push(error.message))
+  // ---- 1 + 2 + 3: every viewport, in each theme, with axe and the content sweeps
+  for (const theme of THEMES) {
+    for (const viewport of VIEWPORTS) {
+      const label = `${theme.name}/${viewport.name}`
+      console.log(`theme ${theme.name} · viewport ${viewport.name}`)
+      const context = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        colorScheme: theme.systemColorScheme,
+      })
+      // Forces the explicit choice before any page script runs, so useTheme
+      // hydrates from it exactly as a returning person's browser would.
+      await context.addInitScript(
+        ([key, choice]) => window.localStorage.setItem(key, choice),
+        [THEME_STORAGE_KEY, theme.choice],
+      )
+      const page = await context.newPage()
+      const consoleErrors = []
+      page.on('console', (message) => {
+        if (message.type() === 'error') consoleErrors.push(message.text())
+      })
+      page.on('pageerror', (error) => consoleErrors.push(error.message))
 
+      await page.goto(base, { waitUntil: 'networkidle' })
+      await page.getByRole('form', { name: /nova tarefa/i }).waitFor()
+
+      const appliedTheme = await page.evaluate(() => document.documentElement.dataset.theme)
+      if (appliedTheme !== theme.choice) {
+        fail(`${label}: data-theme é "${appliedTheme}", esperado "${theme.choice}"`)
+      } else {
+        note(`data-theme="${appliedTheme}" aplicado com o sistema no ${theme.systemColorScheme}`)
+      }
+
+      // Seed one task of each shape so the list, badges and actions are all on screen.
+      const form = page.getByRole('form', { name: /nova tarefa/i })
+      for (const task of [
+        { title: 'Revisar o relatório de auditoria', priority: 'Alta', dueDate: '2026-12-01' },
+        { title: 'Conferir anexos do trimestre', priority: 'Média', dueDate: '2027-01-15' },
+        { title: 'Arquivar documentos antigos', priority: 'Baixa' },
+      ]) {
+        await form.getByLabel(/^título/i).fill(task.title)
+        await form.getByLabel(/^prioridade/i).selectOption({ label: task.priority })
+        if (task.dueDate) await form.getByLabel(/^prazo/i).fill(task.dueDate)
+        await form.getByRole('button', { name: /adicionar tarefa/i }).click()
+      }
+      await page
+        .getByRole('checkbox', { name: /^concluir arquivar documentos antigos$/i })
+        .click()
+
+      await page.screenshot({
+        path: join(shots, `${theme.name}-${viewport.name}.png`),
+        fullPage: true,
+      })
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      if (overflow > 1) fail(`${label}: ${overflow}px de rolagem horizontal`)
+      else note(`sem rolagem horizontal`)
+
+      await page.addScriptTag({ path: axeSource })
+      const axeResult = await page.evaluate(async () =>
+        // eslint-disable-next-line no-undef
+        window.axe.run(document, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+        }),
+      )
+      if (axeResult.violations.length > 0) {
+        for (const violation of axeResult.violations) {
+          fail(`${label}: axe ${violation.id} — ${violation.help} (${violation.nodes.length})`)
+        }
+      } else {
+        note(`axe WCAG 2 A/AA: 0 violações (${axeResult.passes.length} regras passaram)`)
+      }
+
+      const contrast = axeResult.passes.find((rule) => rule.id === 'color-contrast')
+      note(
+        contrast
+          ? `color-contrast verificado em ${contrast.nodes.length} nó(s)`
+          : 'color-contrast: regra não aplicada nesta página',
+      )
+
+      const text = (await page.locator('body').innerText()).toLowerCase()
+      const found = PLACEHOLDERS.filter((needle) => text.includes(needle))
+      if (found.length > 0) fail(`${label}: placeholder no DOM: ${found.join(', ')}`)
+      else note('nenhum placeholder no texto renderizado')
+
+      const hrefs = await page.evaluate(() =>
+        [...document.querySelectorAll('a[href]')].map((anchor) => anchor.getAttribute('href')),
+      )
+      const dead = hrefs.filter((href) => href === null || href === '' || href === '#')
+      if (dead.length > 0) fail(`${label}: ${dead.length} link(s) sem destino`)
+      else note(`links: ${hrefs.length} (nenhum morto)`)
+
+      // Touch targets: every control at least 44px tall on the narrowest viewport.
+      if (viewport.width === 375) {
+        const small = await page.evaluate(() =>
+          [...document.querySelectorAll('button, input, select, textarea')]
+            .filter((element) => element.getBoundingClientRect().height < 24)
+            .map((element) => element.outerHTML.slice(0, 60)),
+        )
+        if (small.length > 0) fail(`${label}: ${small.length} controle(s) abaixo de 24px de altura`)
+        else note('todos os controles com altura de toque adequada')
+      }
+
+      if (consoleErrors.length > 0) fail(`${label}: erro no console: ${consoleErrors[0]}`)
+      else note('console sem erros')
+
+      await context.close()
+      console.log('')
+    }
+  }
+
+  // ---- system: the explicit light/dark passes above never touch the
+  // 'system' choice itself; this proves it in a real engine — the OS-live
+  // reaction (AC4) is otherwise only covered by the jsdom matchMedia stub.
+  console.log('system: aplica o tema do SO e reage a uma mudança ao vivo, sem reload')
+  {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      colorScheme: 'light',
+    })
+    await context.addInitScript(
+      ([key, choice]) => window.localStorage.setItem(key, choice),
+      [THEME_STORAGE_KEY, 'system'],
+    )
+    const page = await context.newPage()
     await page.goto(base, { waitUntil: 'networkidle' })
     await page.getByRole('form', { name: /nova tarefa/i }).waitFor()
 
-    // Seed one task of each shape so the list, badges and actions are all on screen.
-    const form = page.getByRole('form', { name: /nova tarefa/i })
-    for (const task of [
-      { title: 'Revisar o relatório de auditoria', priority: 'Alta', dueDate: '2026-12-01' },
-      { title: 'Conferir anexos do trimestre', priority: 'Média', dueDate: '2027-01-15' },
-      { title: 'Arquivar documentos antigos', priority: 'Baixa' },
-    ]) {
-      await form.getByLabel(/^título/i).fill(task.title)
-      await form.getByLabel(/^prioridade/i).selectOption({ label: task.priority })
-      if (task.dueDate) await form.getByLabel(/^prazo/i).fill(task.dueDate)
-      await form.getByRole('button', { name: /adicionar tarefa/i }).click()
+    const readState = () =>
+      page.evaluate(() => ({
+        theme: document.documentElement.dataset.theme,
+        scheme: document.documentElement.style.colorScheme,
+        // The actually-painted token, not just the JS-written attribute/style —
+        // this is what proves the @media-scoped CSS rule itself, not only useTheme's effect.
+        surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
+      }))
+
+    const initial = await readState()
+    if (initial.theme !== 'system' || initial.scheme !== 'light' || initial.surface !== LIGHT_SURFACE) {
+      fail(`system: estado inicial inesperado — ${JSON.stringify(initial)}`)
+    } else {
+      note(`system aplicado com o SO no claro (--surface: ${initial.surface})`)
     }
-    await page
-      .getByRole('checkbox', { name: /^concluir arquivar documentos antigos$/i })
-      .click()
 
-    await page.screenshot({
-      path: join(shots, `${viewport.name}.png`),
-      fullPage: true,
-    })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.waitForFunction(() => document.documentElement.style.colorScheme === 'dark')
+    const afterLive = await readState()
+    if (afterLive.theme !== 'system' || afterLive.scheme !== 'dark' || afterLive.surface !== DARK_SURFACE) {
+      fail(`system: não reagiu à mudança ao vivo do SO — ${JSON.stringify(afterLive)}`)
+    } else {
+      note(`reagiu à mudança ao vivo do SO para escuro, sem reload (--surface: ${afterLive.surface})`)
+    }
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    if (overflow > 1) fail(`${viewport.name}: ${overflow}px de rolagem horizontal`)
-    else note(`sem rolagem horizontal`)
-
+    // The live-dark state, under the real @media(prefers-color-scheme) rule
+    // (not the explicit dark pass above, which never touches this selector).
     await page.addScriptTag({ path: axeSource })
     const axeResult = await page.evaluate(async () =>
       // eslint-disable-next-line no-undef
@@ -145,48 +312,15 @@ const run = async () => {
     )
     if (axeResult.violations.length > 0) {
       for (const violation of axeResult.violations) {
-        fail(`${viewport.name}: axe ${violation.id} — ${violation.help} (${violation.nodes.length})`)
+        fail(`system (dark via OS): axe ${violation.id} — ${violation.help} (${violation.nodes.length})`)
       }
     } else {
-      note(`axe WCAG 2 A/AA: 0 violações (${axeResult.passes.length} regras passaram)`)
+      note(`system (dark via OS): axe WCAG 2 A/AA 0 violações (${axeResult.passes.length} regras passaram)`)
     }
-
-    const contrast = axeResult.passes.find((rule) => rule.id === 'color-contrast')
-    note(
-      contrast
-        ? `color-contrast verificado em ${contrast.nodes.length} nó(s)`
-        : 'color-contrast: regra não aplicada nesta página',
-    )
-
-    const text = (await page.locator('body').innerText()).toLowerCase()
-    const found = PLACEHOLDERS.filter((needle) => text.includes(needle))
-    if (found.length > 0) fail(`${viewport.name}: placeholder no DOM: ${found.join(', ')}`)
-    else note('nenhum placeholder no texto renderizado')
-
-    const hrefs = await page.evaluate(() =>
-      [...document.querySelectorAll('a[href]')].map((anchor) => anchor.getAttribute('href')),
-    )
-    const dead = hrefs.filter((href) => href === null || href === '' || href === '#')
-    if (dead.length > 0) fail(`${viewport.name}: ${dead.length} link(s) sem destino`)
-    else note(`links: ${hrefs.length} (nenhum morto)`)
-
-    // Touch targets: every control at least 44px tall on the narrowest viewport.
-    if (viewport.width === 375) {
-      const small = await page.evaluate(() =>
-        [...document.querySelectorAll('button, input, select, textarea')]
-          .filter((element) => element.getBoundingClientRect().height < 24)
-          .map((element) => element.outerHTML.slice(0, 60)),
-      )
-      if (small.length > 0) fail(`375: ${small.length} controle(s) abaixo de 24px de altura`)
-      else note('todos os controles com altura de toque adequada')
-    }
-
-    if (consoleErrors.length > 0) fail(`${viewport.name}: erro no console: ${consoleErrors[0]}`)
-    else note('console sem erros')
 
     await context.close()
-    console.log('')
   }
+  console.log('')
 
   // ---- 4: the whole walk on one browser profile, across a real reload -------
   console.log('walk: criar · concluir · editar · excluir · recarregar')
