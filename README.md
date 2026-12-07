@@ -112,7 +112,7 @@ próximo. Ordenar à mão não estava no pedido e seria mais superfície para po
 npm test
 ```
 
-**75 testes em 5 arquivos**, todos verdes:
+**118 testes em 8 arquivos**, todos verdes:
 
 | Arquivo | Cobre |
 | --- | --- |
@@ -121,6 +121,9 @@ npm test
 | `tests/app.test.tsx` (31) | os fluxos pela interface: **criação, conclusão, edição, exclusão com confirmação, filtros, pesquisa e persistência** |
 | `tests/a11y.test.tsx` (6) | axe-core (WCAG 2 A/AA) em três telas e os caminhos só-teclado |
 | `tests/theme.test.tsx` (7) | Sistema/Claro/Escuro, persistência entre remounts, reação ao vivo ao `matchMedia`, armazenamento bloqueado (no método e na própria propriedade), navegação por teclado |
+| `tests/hotkeys.test.tsx` (14) | atalhos de teclado (`N` foca o título, `/` foca a pesquisa, `Esc` em cascata), inertes dentro de um campo de texto ou com qualquer diálogo `aria-modal` aberto, dica visível dos atalhos |
+| `tests/transfer.test.tsx` (18) | exportar/importar tarefas em JSON: ida e volta, nome do arquivo por dia, validação (formato antigo, versão futura, registros corrompidos contados), confirmação na interface antes de substituir a lista |
+| `tests/undo.test.tsx` (11) | desfazer exclusão por 10 s: contagem regressiva visível, restauração com id/status/prioridade/prazo/posição, persistência correta dentro e fora da janela, cascata de duas exclusões, anúncio por `role="status"` |
 
 As asserções são por papel e rótulo (`getByRole`, `getByLabelText`), nunca por classe CSS ou
 estrutura de DOM. O teste de persistência não verifica "o `setItem` foi chamado": ele **desmonta o
@@ -129,12 +132,12 @@ grava no `localStorage` de verdade e lê a chave resultante.
 
 ### Prova em navegador real
 
-`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **69 itens**:
+`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **76 itens**:
 
 - os quatro viewports canônicos (375 / 768 / 1280 / 1920), em **cada tema** (claro e escuro), cada
   escolha explícita forçada contra o esquema de cor **oposto** do sistema operacional — a prova é
   que a escolha da pessoa vence o sistema, não que ela concorda com ele por acaso;
-- **axe-core WCAG 2 A/AA: 0 violações em cada tema**, com a regra `color-contrast` ativa (49 nós por
+- **axe-core WCAG 2 A/AA: 0 violações em cada tema**, com a regra `color-contrast` ativa (60 nós por
   viewport) — essa regra não roda em jsdom, só em um navegador que realmente pinta;
 - uma passada extra para `Sistema`: carrega com o SO no claro e muda para escuro ao vivo
   (`page.emulateMedia`, sem recarregar), lendo o token **computado** (`--surface`) antes e depois —
@@ -142,12 +145,15 @@ grava no `localStorage` de verdade e lê a chave resultante.
   provar a própria regra `@media` em `styles.css`, não apenas a reação em JS;
 - nenhum texto de placeholder e nenhum link sem destino no DOM renderizado;
 - nenhum erro no console;
-- altura de toque dos controles em 375 px (inclui os três rádios do controle de tema, 24 px);
+- altura de toque dos controles em 375 px (inclui os três rádios do controle de tema e os botões de
+  exportar/importar, todos ≥ 24 px);
 - o passeio inteiro: criar → recarregar (persistiu) → concluir → reabrir → editar → excluir com
-  confirmação → recarregar (a exclusão persistiu).
+  confirmação → recarregar (a exclusão persistiu);
+- o segundo passeio: exportar (download real) → limpar os dados do site → importar o mesmo arquivo
+  → recarregar (lista idêntica) → um arquivo inválido é recusado sem derrubar a lista.
 
 As capturas ficam em `docs/screenshots/`, uma por tema e viewport (`light-*.png` / `dark-*.png`), e
-são regeradas a cada execução. Último resultado: **69/69**.
+são regeradas a cada execução. Último resultado: **76/76**.
 
 Dois defeitos reais saíram dessa execução e já estão corrigidos: checkbox de 22 px (abaixo do mínimo
 de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
