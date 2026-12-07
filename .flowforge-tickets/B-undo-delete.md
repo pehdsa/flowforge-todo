@@ -1,4 +1,4 @@
-<!-- fftemplate v=1 kind=feature model=sonnet effort=medium agent=fft-frontend -->
+<!-- fftemplate v=1 kind=feature model=sonnet effort=medium agent=fft-frontend integrates=none screen=none -->
 
 ## Summary
 
