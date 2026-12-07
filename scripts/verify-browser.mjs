@@ -434,6 +434,48 @@ const run = async () => {
   else note('botões Exportar/Importar com 44px de altura')
   await transferContext.close()
 
+  // ---- 6: two pages of the same origin share one localStorage (#13) --------
+  console.log('walk: duas abas · criar na A · ver na B · editar na B · recarregar')
+  const KEY = 'flowforge-audit-todo/tasks'
+  const syncContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const pa = await syncContext.newPage()
+  const pb = await syncContext.newPage()
+  await pa.goto(base, { waitUntil: 'networkidle' })
+  await pb.goto(base, { waitUntil: 'networkidle' })
+  const addIn = async (page, title) => {
+    const form = page.getByRole('form', { name: /nova tarefa/i })
+    await form.getByLabel(/^título/i).fill(title)
+    await form.getByRole('button', { name: /adicionar tarefa/i }).click()
+  }
+  await addIn(pa, 'Sync existente')
+  await pb.getByRole('listitem').filter({ hasText: 'Sync existente' }).waitFor({ timeout: 1000 })
+  note('tarefa criada na aba A aparece na aba B em até 1 s, sem recarregar')
+
+  await addIn(pa, 'Sync da aba A')
+  await pb.getByRole('listitem').filter({ hasText: 'Sync da aba A' }).waitFor({ timeout: 1000 })
+  await pb.getByRole('checkbox', { name: /^concluir sync existente$/i }).click()
+  await pb.getByRole('checkbox', { name: /^reabrir sync existente$/i }).waitFor()
+  await pa.getByRole('checkbox', { name: /^reabrir sync existente$/i }).waitFor({ timeout: 1000 })
+  note('edição na aba B chegou à aba A')
+
+  await pa.reload({ waitUntil: 'networkidle' })
+  await pb.reload({ waitUntil: 'networkidle' })
+  for (const page of [pa, pb]) {
+    await page.getByRole('listitem').filter({ hasText: 'Sync da aba A' }).waitFor()
+    await page.getByRole('listitem').filter({ hasText: 'Sync existente' }).waitFor()
+  }
+  const syncStored = JSON.parse(await pb.evaluate((key) => window.localStorage.getItem(key), KEY))
+  if (syncStored.tasks.length !== 2) fail(`sync: esperava 2 tarefas no localStorage, vieram ${syncStored.tasks.length}`)
+  else note('após recarregar as duas, ambas as tarefas sobreviveram no localStorage real')
+
+  // A bad value written by "another tab" must show the notice and stay untouched.
+  await pa.evaluate((key) => window.localStorage.setItem(key, '{isto não é json'), KEY)
+  await pb.getByText(/estão ilegíveis/i).waitFor({ timeout: 1000 })
+  const left = await pb.evaluate((key) => window.localStorage.getItem(key), KEY)
+  if (left !== '{isto não é json') fail('sync: a aba B sobrescreveu o valor ilegível')
+  else note('valor ilegível vindo da outra aba: aviso na tela e armazenamento intacto')
+  await syncContext.close()
+
   await browser.close()
   server.close()
 
