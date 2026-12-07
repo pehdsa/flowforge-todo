@@ -432,6 +432,26 @@ const run = async () => {
   )
   if (tiny.some((h) => h < 44)) fail(`walk: botão de transferência abaixo de 44px (${tiny})`)
   else note('botões Exportar/Importar com 44px de altura')
+
+  // ---- 5b: CSV export (#14), read back from the real download ---------------
+  const [csvDownload] = await Promise.all([
+    tp.waitForEvent('download'),
+    tp.getByRole('button', { name: /^exportar csv$/i }).click(),
+  ])
+  if (!/^flowforge-audit-todo-\d{4}-\d{2}-\d{2}\.csv$/.test(csvDownload.suggestedFilename())) {
+    fail(`walk: nome do CSV inesperado: ${csvDownload.suggestedFilename()}`)
+  }
+  const csvPath = join(tmpdir(), csvDownload.suggestedFilename())
+  await csvDownload.saveAs(csvPath)
+  const csvText = await readFile(csvPath, 'utf8')
+  const storedTitles = JSON.parse(after).tasks.map((t) => t.title).sort()
+  const csvRecords = csvText.replace(/^﻿/, '').trimEnd().split('\r\n')
+  if (!csvText.startsWith('﻿')) fail('walk: o CSV não começa com o BOM UTF-8')
+  else if (csvRecords[0] !== 'Título,Descrição,Prioridade,Vencimento,Status,Criada em,Concluída em') {
+    fail(`walk: cabeçalho do CSV inesperado: ${csvRecords[0]}`)
+  } else if (JSON.stringify(csvRecords.slice(1).map((r) => r.split(',')[0]).sort()) !== JSON.stringify(storedTitles)) {
+    fail('walk: os títulos do CSV diferem do localStorage')
+  } else note(`CSV real: BOM + cabeçalho + ${csvRecords.length - 1} linhas iguais ao localStorage`)
   await transferContext.close()
 
   // ---- 6: two pages of the same origin share one localStorage (#13) --------
