@@ -15,12 +15,21 @@ interface FilterBarProps {
   onChange: (filters: Filters) => void
   onClear: () => void
   canClear: boolean
+  /** Forwarded to the search field, so the / shortcut can focus it (#4). */
+  searchRef?: React.Ref<HTMLInputElement>
 }
 
 const isPriorityFilter = (value: string): value is PriorityFilter =>
   value === 'all' || (PRIORITIES as readonly string[]).includes(value)
 
-export const FilterBar = ({ filters, counts, onChange, onClear, canClear }: FilterBarProps) => {
+export const FilterBar = ({
+  filters,
+  counts,
+  onChange,
+  onClear,
+  canClear,
+  searchRef,
+}: FilterBarProps) => {
   const searchId = useId()
   const priorityId = useId()
 
@@ -30,7 +39,9 @@ export const FilterBar = ({ filters, counts, onChange, onClear, canClear }: Filt
         <label htmlFor={searchId}>Pesquisar</label>
         <input
           id={searchId}
+          ref={searchRef}
           type="search"
+          aria-keyshortcuts="/"
           value={filters.query}
           placeholder="Título ou descrição"
           onChange={(event) => onChange({ ...filters, query: event.target.value })}
