@@ -63,13 +63,39 @@ describe('theme', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('the control is operable by keyboard', async () => {
+  it('the control is operable by keyboard: Tab enters it, arrows move the choice', async () => {
     const { user } = await renderApp()
     expect(option('Sistema')).toBeChecked()
-    option('Escuro').focus()
+
+    await user.tab() // native radio grouping: Tab lands on the single checked radio
+    expect(option('Sistema')).toHaveFocus()
+
+    await user.keyboard('{ArrowRight}')
+    expect(option('Claro')).toHaveFocus()
+    expect(option('Claro')).toBeChecked()
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+
+    await user.keyboard('{ArrowRight}')
     expect(option('Escuro')).toHaveFocus()
-    await user.keyboard(' ')
     expect(option('Escuro')).toBeChecked()
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+
+  it('a blocked localStorage property itself does not crash the render (not just a blocked method)', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    expect(original).toBeDefined()
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('blocked', 'SecurityError')
+      },
+    })
+    try {
+      render(<App today={TODAY} />)
+      expect(await screen.findByRole('radiogroup', { name: /tema/i })).toBeInTheDocument()
+      expect(document.documentElement.getAttribute('data-theme')).toBe('system')
+    } finally {
+      if (original !== undefined) Object.defineProperty(window, 'localStorage', original)
+    }
   })
 })
