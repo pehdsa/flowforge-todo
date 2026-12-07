@@ -228,8 +228,9 @@ export const useTasks = (storage?: Storage): UseTasks => {
   const [state, dispatch] = useReducer(tasksReducer, initialState)
   // The first render must not write back what it has not read yet.
   const hydrated = useRef(false)
-  // True when the next state came from another tab: it must not be written back (no echo).
-  const fromOtherTab = useRef(false)
+  // The exact list another tab wrote: only that array is skipped (no echo). A local change
+  // committed in the same render produces a new array, so it is still written.
+  const fromOtherTab = useRef<Task[] | null>(null)
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -242,7 +243,7 @@ export const useTasks = (storage?: Storage): UseTasks => {
       }
       const action = actionForStorageEvent(event, area)
       if (action === null) return
-      if (action.type === 'externalLoaded') fromOtherTab.current = true
+      if (action.type === 'externalLoaded') fromOtherTab.current = action.tasks
       dispatch(action)
     }
     window.addEventListener('storage', onStorage)
@@ -271,8 +272,9 @@ export const useTasks = (storage?: Storage): UseTasks => {
 
   useEffect(() => {
     if (state.phase !== 'ready') return
-    if (fromOtherTab.current) {
-      fromOtherTab.current = false
+    const external = fromOtherTab.current
+    fromOtherTab.current = null
+    if (external !== null && state.tasks === external) {
       hydrated.current = true
       return
     }

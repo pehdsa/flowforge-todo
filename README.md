@@ -112,7 +112,7 @@ próximo. Ordenar à mão não estava no pedido e seria mais superfície para po
 npm test
 ```
 
-**153 testes em 10 arquivos**, todos verdes:
+**154 testes em 10 arquivos**, todos verdes:
 
 | Arquivo | Cobre |
 | --- | --- |
@@ -125,7 +125,7 @@ npm test
 | `tests/transfer.test.tsx` (18) | exportar/importar tarefas em JSON: ida e volta, nome do arquivo por dia, validação (formato antigo, versão futura, registros corrompidos contados), confirmação na interface antes de substituir a lista |
 | `tests/csv.test.tsx` (21) | exportar CSV: BOM UTF-8 e cabeçalho, escape RFC 4180 (conferido em um parser CSV real), proteção contra injeção de fórmula, rótulos em português, `deliverFile` sem revogar a URL de forma síncrona, botão desabilitado com a lista vazia |
 | `tests/undo.test.tsx` (11) | desfazer exclusão por 10 s: contagem regressiva visível, restauração com id/status/prioridade/prazo/posição, persistência correta dentro e fora da janela, cascata de duas exclusões, anúncio por `role="status"` |
-| `tests/multitab.test.tsx` (14) | duas abas no mesmo armazenamento: a tarefa criada em uma aparece na outra, a outra aba não apaga o que chegou, nenhuma lista recebida é regravada (espião no `setItem`), valor ilegível não é sobrescrito, modo de edição e exclusão pendente saem quando a tarefa some |
+| `tests/multitab.test.tsx` (15) | duas abas no mesmo armazenamento: a tarefa criada em uma aparece na outra, a outra aba não apaga o que chegou, nenhuma lista recebida é regravada (espião no `setItem`), uma mudança local no mesmo render que a lista recebida ainda é gravada, valor ilegível não é sobrescrito, modo de edição e exclusão pendente saem quando a tarefa some |
 
 As asserções são por papel e rótulo (`getByRole`, `getByLabelText`), nunca por classe CSS ou
 estrutura de DOM. O teste de persistência não verifica "o `setItem` foi chamado": ele **desmonta o

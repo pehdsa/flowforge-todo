@@ -118,6 +118,31 @@ describe('two tabs, one storage', () => {
     expect(setItem).toHaveBeenCalledTimes(1)
   })
 
+  it('saves a local change that lands in the same render as an external list (no silent loss)', async () => {
+    const tasks = seed('Antiga')
+    const { storage } = spied({ [STORAGE_KEY]: envelope(tasks) })
+    await setup(storage)
+    const checkbox = within(taskRow('Antiga')).getByRole('checkbox')
+
+    // The other tab rewrites the same list; this tab's toggle commits in the same batch.
+    storage.setItem(STORAGE_KEY, envelope(tasks))
+    const event = new Event('storage')
+    Object.defineProperties(event, {
+      key: { value: STORAGE_KEY },
+      storageArea: { value: storage },
+      newValue: { value: storage.getItem(STORAGE_KEY) },
+    })
+    await act(async () => {
+      window.dispatchEvent(event)
+      checkbox.click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(within(taskRow('Antiga')).getByRole('checkbox')).toBeChecked()
+    const stored = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{"tasks":[]}').tasks as { status: string }[]
+    expect(stored.map((task) => task.status)).toEqual(['done'])
+  })
+
   it('shows the unreadable-data notice for garbage from another tab and leaves the storage alone', async () => {
     const { storage, setItem } = spied({ [STORAGE_KEY]: envelope(seed('Antiga')) })
     await setup(storage)
