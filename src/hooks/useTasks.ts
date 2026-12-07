@@ -232,8 +232,14 @@ export const useTasks = (storage?: Storage): UseTasks => {
   const fromOtherTab = useRef(false)
 
   useEffect(() => {
-    const area = storage ?? window.localStorage
     const onStorage = (event: StorageEvent) => {
+      // Resolved per event: touching `window.localStorage` can itself throw when blocked.
+      let area: Storage
+      try {
+        area = storage ?? window.localStorage
+      } catch {
+        return
+      }
       const action = actionForStorageEvent(event, area)
       if (action === null) return
       if (action.type === 'externalLoaded') fromOtherTab.current = true
