@@ -1,9 +1,9 @@
 # Sprint de Orquestração 02 — backlog
 
 Written by ACE on 2026-12-07, under the founder's operational authority for this test project
-("continue without consulting me… start the next issue or sprint; do not pause on business
-questions"). No separate ratification gate was asked for. The decision is logged in
-`docs/parecer-registro-decisoes.md`.
+("siga executando os proximos fluxos/sprints", "inicie a proxima issue ou sprint"). The founder
+then asked for this plan to go through ratification ("prepare a solicitacao de ratificacao do plano
+da Sprint 02 em Needs you"), so no ticket is created until the founder presses Ratify.
 
 ## Where it comes from
 
@@ -99,10 +99,35 @@ README update cover them.
 
 ## What you asked for
 
+Plan scope:
 - "siga executando os proximos fluxos/sprints" (the roadmap's M4 items): Delivered by: E, F, G
+- "inicie a proxima issue ou sprint": Delivered by: E, F, G
+- "resolva conflitos da forma tecnicamente adequada" (E before G; each PR rebased by its own worker and re-reviewed): Delivered by: E, F, G
+- "Nao altere nada fora deste repositorio" (each unit changes only this repository): Delivered by: E, F, G
+- "Nao pause por duvidas de negocio neste projeto de teste" (scope choices are made in this plan, with no business question left open): Delivered by: E, F, G
 - M4 "sincronização entre abas": Delivered by: E
 - M4 "exportar CSV": Delivered by: F
 - M4 "ordenação manual": Delivered by: G
-- M4 "i18n": Not in this plan: it touches every string in every component and would conflict with
-  E, F and G on every file. It gets its own sprint once the UI is stable.
-- "Nao altere nada fora deste repositorio" (each unit changes only this repository): Delivered by: E, F, G
+- M4 "i18n": Not in this plan: it touches every string in every component and would conflict with E, F and G on every file; it gets its own sprint once the UI is stable.
+
+Operational asks about the running session, not about this plan's units:
+- "faca o merge do PR #10 se o veredito GOLDEN estiver confirmado": Not in this plan: done by ACE in the session; PR #10 merged at d82a5bf on 2026-12-07T21:06:49Z.
+- "quando a revisao terminar, faca o merge do PR #10 se estiver GOLDEN": Not in this plan: the same act; PR #10 merged at d82a5bf.
+- "continue a revisao do PR #9": Not in this plan: Sprint 01 work (ticket #3), carried by worker #3 and ACE in the session.
+- "deixe o PR #9 resolver, revisar e integrar": Not in this plan: Sprint 01 work (ticket #3), merged by ACE when it reaches GOLDEN.
+- "Registre cada decisao, falha, tempo, workers, handoff e limpeza de contexto para o parecer final": Not in this plan: kept by ACE for the whole session in docs/parecer-registro-decisoes.md, docs/parecer-latencia-sprint-01.md, docs/parecer-selecao-modelo.md and docs/parecer-permissoes-bloqueadas.md.
+- "Continue sem me consultar entre as etapas": Not in this plan: it governs how ACE runs the session; this plan's own ratification was then asked for explicitly.
+- "prepare a solicitacao de ratificacao do plano da Sprint 02 em Needs you": Not in this plan: it is the act of proposing this document (flowforge doc propose, PR #11).
+- "Pare quando a linha Ratify/Approve estiver pronta para minha confirmacao": Not in this plan: ACE stops at the Ratify band; nothing is created before the press.
+- "Nao crie regra Allow ampla": Not in this plan: no unit adds or changes a Claude Code permission rule.
+- "nao edite settings.json": Not in this plan: no unit touches any settings.json.
+- "nao altere permissoes": Not in this plan: no unit changes a permission.
+
+## Added beyond your words (and why)
+
+- F also fixes `deliverFile.ts`, which revokes the download URL synchronously. The PR #7 pre-check
+  found it, and CSV export reuses that exact function, so a CSV download would inherit the bug.
+- G is keyboard-accessible because every screen of this app is held to WCAG 2.1 AA (milestone M1);
+  a mouse-only reorder would fail it.
+- G carries the v1→v2 migration because ordering adds a stored field: the tasks the person already
+  has must keep working (FlowForge Rule #39: moving existing data is part of the feature).
