@@ -139,7 +139,7 @@ grava no `localStorage` de verdade e lê a chave resultante.
 - uma passada extra para `Sistema`: carrega com o SO no claro e muda para escuro ao vivo
   (`page.emulateMedia`, sem recarregar), lendo o token **computado** (`--surface`) antes e depois —
   não só o `data-theme`/`color-scheme` que o JS escreve — e roda o axe de novo no estado escuro, para
-  provar a própria regra `@media` duplicada em `styles.css`, não apenas a reação em JS;
+  provar a própria regra `@media` em `styles.css`, não apenas a reação em JS;
 - nenhum texto de placeholder e nenhum link sem destino no DOM renderizado;
 - nenhum erro no console;
 - altura de toque dos controles em 375 px (inclui os três rádios do controle de tema, 24 px);

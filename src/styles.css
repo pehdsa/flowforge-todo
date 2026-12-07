@@ -58,8 +58,9 @@
 
 /*
  * data-theme is set on <html> before first paint (index.html) and kept live
- * by useTheme.ts; :root with no data-theme yet (not a case either one ships
- * with JS) falls back to the light tokens above.
+ * by useTheme.ts; :root with no data-theme attribute set — reachable only
+ * with JavaScript disabled, since both always set it — falls back to the
+ * light tokens above.
  */
 :root[data-theme='dark'] {
   --surface: var(--dark-surface);
