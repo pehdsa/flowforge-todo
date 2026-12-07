@@ -47,23 +47,21 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
   const titleRef = useRef<HTMLInputElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  // Keyboard shortcuts (#4). Escape cascades one step: dialog, then edit, then search.
+  // Keyboard shortcuts (#4). An open dialog owns the keyboard and closes on its own
+  // Escape (useHotkeys stands down while any modal is open); without one, Escape
+  // cascades one step: edit first, then the search.
   useHotkeys({
     n: () => {
-      if (pendingDelete !== null || titleRef.current === null) return false
+      if (titleRef.current === null) return false
       titleRef.current.focus()
       return true
     },
     '/': () => {
-      if (pendingDelete !== null || searchRef.current === null) return false
+      if (searchRef.current === null) return false
       searchRef.current.focus()
       return true
     },
     Escape: () => {
-      if (pendingDelete !== null) {
-        setPendingDelete(null)
-        return true
-      }
       if (editing !== null) {
         setEditing(null)
         return true

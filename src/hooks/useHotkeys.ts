@@ -31,6 +31,14 @@ export const isTextEntry = (target: EventTarget | null): boolean => {
   return target.closest('[contenteditable]:not([contenteditable="false"])') !== null
 }
 
+/**
+ * True while any modal dialog is on screen, whichever component owns it. The
+ * dialog owns the keyboard then (its own Escape closes it), so no global
+ * shortcut may move focus behind it or run the Escape cascade.
+ */
+export const isModalOpen = (): boolean =>
+  document.querySelector('[role="dialog"][aria-modal="true"]') !== null
+
 const toHotkey = (key: string): Hotkey | null => {
   if (key === 'Escape') return 'Escape'
   if (key === '/') return '/'
@@ -41,8 +49,9 @@ const toHotkey = (key: string): Hotkey | null => {
 /**
  * One global keydown listener on the document. It never fires inside a text
  * field (except Escape), never with Ctrl/Cmd/Alt (the browser's shortcuts stay
- * the browser's), and never for an event a component already handled — the
- * confirmation dialog stops its own Escape before it reaches the document.
+ * the browser's), never while a modal dialog is open, and never for an event a
+ * component already handled — the confirmation dialog stops its own Escape
+ * before it reaches the document.
  */
 export const useHotkeys = (handlers: HotkeyHandlers): void => {
   const latest = useRef(handlers)
@@ -57,6 +66,7 @@ export const useHotkeys = (handlers: HotkeyHandlers): void => {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const hotkey = toHotkey(event.key)
       if (hotkey === null) return
+      if (isModalOpen()) return
       if (hotkey !== 'Escape' && isTextEntry(event.target)) return
       const handler = latest.current[hotkey]
       if (handler !== undefined && handler()) event.preventDefault()

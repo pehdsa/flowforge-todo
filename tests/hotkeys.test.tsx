@@ -126,6 +126,49 @@ describe('keyboard shortcuts (#4)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  it('N and / never break out of the import confirmation dialog either', async () => {
+    const { user } = await renderApp()
+    await addTask(user, { title: 'Antes do import' })
+    await user.upload(
+      screen.getByLabelText(/^importar tarefas$/i),
+      new File([JSON.stringify({ version: 1, tasks: [] })], 'backup.json', {
+        type: 'application/json',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: /importar tarefas/i })
+    const replace = within(dialog).getByRole('button', { name: /substituir lista/i })
+    expect(replace).toHaveFocus()
+
+    await user.keyboard('n')
+    expect(replace).toHaveFocus()
+    await user.keyboard('/')
+    expect(replace).toHaveFocus()
+    expect(screen.getByRole('dialog', { name: /importar tarefas/i })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(taskRow('Antes do import')).toBeInTheDocument()
+  })
+
+  it('while any modal dialog is open, Esc from behind it never runs the cascade', async () => {
+    const { user } = await renderApp()
+    await addTask(user, { title: 'Atrás do modal' })
+    await user.type(searchField(), 'Atrás')
+    await user.click(rowButton(taskRow('Atrás do modal'), 'Editar'))
+    await user.upload(
+      screen.getByLabelText(/^importar tarefas$/i),
+      new File([JSON.stringify({ version: 1, tasks: [] })], 'backup.json', {
+        type: 'application/json',
+      }),
+    )
+    await screen.findByRole('dialog', { name: /importar tarefas/i })
+    // Focus forced behind the modal (e.g. by a script or assistive tech).
+    searchField().focus()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('form', { name: /editar tarefa/i })).toBeInTheDocument()
+    expect(searchField()).toHaveValue('Atrás')
+  })
+
   it('lists the shortcuts visibly, in a labelled region a screen reader can reach', async () => {
     await renderApp()
     const help = screen.getByRole('region', { name: /atalhos de teclado/i })
