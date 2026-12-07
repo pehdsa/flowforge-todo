@@ -9,6 +9,14 @@
  *   3. no placeholder string and no dead link in the rendered DOM
  *   4. the whole walk: create -> complete -> edit -> delete -> reload keeps state
  *
+ * Checks 1-3 run once per THEME (light, dark) — 8 passes total. Each pass
+ * forces the explicit choice via localStorage AND sets the OS-level
+ * colorScheme to the opposite scheme, so a pass genuinely proves the
+ * person's choice overrides the system, not just that it happens to agree
+ * with it (acceptance criteria 1-2). This is also the only place the dark
+ * tokens are ever painted by a real engine, so color-contrast here is the
+ * real proof, not the jsdom-disabled stand-in in tests/a11y.test.tsx.
+ *
  * Usage: node scripts/verify-browser.mjs
  * Set CHROME_PATH to use a browser already on the machine instead of a download.
  */
@@ -31,6 +39,15 @@ const VIEWPORTS = [
   { name: '768-tablet', width: 768, height: 1024 },
   { name: '1280-laptop', width: 1280, height: 800 },
   { name: '1920-desktop', width: 1920, height: 1080 },
+]
+
+const THEME_STORAGE_KEY = 'flowforge-audit-todo/theme'
+
+// Each theme's OS-level colorScheme is set to the OPPOSITE scheme: the proof
+// that matters is the explicit choice overriding the system, not matching it.
+const THEMES = [
+  { name: 'light', choice: 'light', systemColorScheme: 'dark' },
+  { name: 'dark', choice: 'dark', systemColorScheme: 'light' },
 ]
 
 const PLACEHOLDERS = [
@@ -92,99 +109,116 @@ const run = async () => {
   )
   console.log(`Chromium ${browser.version()} · ${base}\n`)
 
-  // ---- 1 + 2 + 3: every viewport, with axe and the content sweeps -----------
-  for (const viewport of VIEWPORTS) {
-    console.log(`viewport ${viewport.name}`)
-    const context = await browser.newContext({
-      viewport: { width: viewport.width, height: viewport.height },
-    })
-    const page = await context.newPage()
-    const consoleErrors = []
-    page.on('console', (message) => {
-      if (message.type() === 'error') consoleErrors.push(message.text())
-    })
-    page.on('pageerror', (error) => consoleErrors.push(error.message))
-
-    await page.goto(base, { waitUntil: 'networkidle' })
-    await page.getByRole('form', { name: /nova tarefa/i }).waitFor()
-
-    // Seed one task of each shape so the list, badges and actions are all on screen.
-    const form = page.getByRole('form', { name: /nova tarefa/i })
-    for (const task of [
-      { title: 'Revisar o relatório de auditoria', priority: 'Alta', dueDate: '2026-12-01' },
-      { title: 'Conferir anexos do trimestre', priority: 'Média', dueDate: '2027-01-15' },
-      { title: 'Arquivar documentos antigos', priority: 'Baixa' },
-    ]) {
-      await form.getByLabel(/^título/i).fill(task.title)
-      await form.getByLabel(/^prioridade/i).selectOption({ label: task.priority })
-      if (task.dueDate) await form.getByLabel(/^prazo/i).fill(task.dueDate)
-      await form.getByRole('button', { name: /adicionar tarefa/i }).click()
-    }
-    await page
-      .getByRole('checkbox', { name: /^concluir arquivar documentos antigos$/i })
-      .click()
-
-    await page.screenshot({
-      path: join(shots, `${viewport.name}.png`),
-      fullPage: true,
-    })
-
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    if (overflow > 1) fail(`${viewport.name}: ${overflow}px de rolagem horizontal`)
-    else note(`sem rolagem horizontal`)
-
-    await page.addScriptTag({ path: axeSource })
-    const axeResult = await page.evaluate(async () =>
-      // eslint-disable-next-line no-undef
-      window.axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
-      }),
-    )
-    if (axeResult.violations.length > 0) {
-      for (const violation of axeResult.violations) {
-        fail(`${viewport.name}: axe ${violation.id} — ${violation.help} (${violation.nodes.length})`)
-      }
-    } else {
-      note(`axe WCAG 2 A/AA: 0 violações (${axeResult.passes.length} regras passaram)`)
-    }
-
-    const contrast = axeResult.passes.find((rule) => rule.id === 'color-contrast')
-    note(
-      contrast
-        ? `color-contrast verificado em ${contrast.nodes.length} nó(s)`
-        : 'color-contrast: regra não aplicada nesta página',
-    )
-
-    const text = (await page.locator('body').innerText()).toLowerCase()
-    const found = PLACEHOLDERS.filter((needle) => text.includes(needle))
-    if (found.length > 0) fail(`${viewport.name}: placeholder no DOM: ${found.join(', ')}`)
-    else note('nenhum placeholder no texto renderizado')
-
-    const hrefs = await page.evaluate(() =>
-      [...document.querySelectorAll('a[href]')].map((anchor) => anchor.getAttribute('href')),
-    )
-    const dead = hrefs.filter((href) => href === null || href === '' || href === '#')
-    if (dead.length > 0) fail(`${viewport.name}: ${dead.length} link(s) sem destino`)
-    else note(`links: ${hrefs.length} (nenhum morto)`)
-
-    // Touch targets: every control at least 44px tall on the narrowest viewport.
-    if (viewport.width === 375) {
-      const small = await page.evaluate(() =>
-        [...document.querySelectorAll('button, input, select, textarea')]
-          .filter((element) => element.getBoundingClientRect().height < 24)
-          .map((element) => element.outerHTML.slice(0, 60)),
+  // ---- 1 + 2 + 3: every viewport, in each theme, with axe and the content sweeps
+  for (const theme of THEMES) {
+    for (const viewport of VIEWPORTS) {
+      const label = `${theme.name}/${viewport.name}`
+      console.log(`theme ${theme.name} · viewport ${viewport.name}`)
+      const context = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        colorScheme: theme.systemColorScheme,
+      })
+      // Forces the explicit choice before any page script runs, so useTheme
+      // hydrates from it exactly as a returning person's browser would.
+      await context.addInitScript(
+        ([key, choice]) => window.localStorage.setItem(key, choice),
+        [THEME_STORAGE_KEY, theme.choice],
       )
-      if (small.length > 0) fail(`375: ${small.length} controle(s) abaixo de 24px de altura`)
-      else note('todos os controles com altura de toque adequada')
+      const page = await context.newPage()
+      const consoleErrors = []
+      page.on('console', (message) => {
+        if (message.type() === 'error') consoleErrors.push(message.text())
+      })
+      page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+      await page.goto(base, { waitUntil: 'networkidle' })
+      await page.getByRole('form', { name: /nova tarefa/i }).waitFor()
+
+      const appliedTheme = await page.evaluate(() => document.documentElement.dataset.theme)
+      if (appliedTheme !== theme.choice) {
+        fail(`${label}: data-theme é "${appliedTheme}", esperado "${theme.choice}"`)
+      } else {
+        note(`data-theme="${appliedTheme}" aplicado com o sistema no ${theme.systemColorScheme}`)
+      }
+
+      // Seed one task of each shape so the list, badges and actions are all on screen.
+      const form = page.getByRole('form', { name: /nova tarefa/i })
+      for (const task of [
+        { title: 'Revisar o relatório de auditoria', priority: 'Alta', dueDate: '2026-12-01' },
+        { title: 'Conferir anexos do trimestre', priority: 'Média', dueDate: '2027-01-15' },
+        { title: 'Arquivar documentos antigos', priority: 'Baixa' },
+      ]) {
+        await form.getByLabel(/^título/i).fill(task.title)
+        await form.getByLabel(/^prioridade/i).selectOption({ label: task.priority })
+        if (task.dueDate) await form.getByLabel(/^prazo/i).fill(task.dueDate)
+        await form.getByRole('button', { name: /adicionar tarefa/i }).click()
+      }
+      await page
+        .getByRole('checkbox', { name: /^concluir arquivar documentos antigos$/i })
+        .click()
+
+      await page.screenshot({
+        path: join(shots, `${theme.name}-${viewport.name}.png`),
+        fullPage: true,
+      })
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      if (overflow > 1) fail(`${label}: ${overflow}px de rolagem horizontal`)
+      else note(`sem rolagem horizontal`)
+
+      await page.addScriptTag({ path: axeSource })
+      const axeResult = await page.evaluate(async () =>
+        // eslint-disable-next-line no-undef
+        window.axe.run(document, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+        }),
+      )
+      if (axeResult.violations.length > 0) {
+        for (const violation of axeResult.violations) {
+          fail(`${label}: axe ${violation.id} — ${violation.help} (${violation.nodes.length})`)
+        }
+      } else {
+        note(`axe WCAG 2 A/AA: 0 violações (${axeResult.passes.length} regras passaram)`)
+      }
+
+      const contrast = axeResult.passes.find((rule) => rule.id === 'color-contrast')
+      note(
+        contrast
+          ? `color-contrast verificado em ${contrast.nodes.length} nó(s)`
+          : 'color-contrast: regra não aplicada nesta página',
+      )
+
+      const text = (await page.locator('body').innerText()).toLowerCase()
+      const found = PLACEHOLDERS.filter((needle) => text.includes(needle))
+      if (found.length > 0) fail(`${label}: placeholder no DOM: ${found.join(', ')}`)
+      else note('nenhum placeholder no texto renderizado')
+
+      const hrefs = await page.evaluate(() =>
+        [...document.querySelectorAll('a[href]')].map((anchor) => anchor.getAttribute('href')),
+      )
+      const dead = hrefs.filter((href) => href === null || href === '' || href === '#')
+      if (dead.length > 0) fail(`${label}: ${dead.length} link(s) sem destino`)
+      else note(`links: ${hrefs.length} (nenhum morto)`)
+
+      // Touch targets: every control at least 44px tall on the narrowest viewport.
+      if (viewport.width === 375) {
+        const small = await page.evaluate(() =>
+          [...document.querySelectorAll('button, input, select, textarea')]
+            .filter((element) => element.getBoundingClientRect().height < 24)
+            .map((element) => element.outerHTML.slice(0, 60)),
+        )
+        if (small.length > 0) fail(`${label}: ${small.length} controle(s) abaixo de 24px de altura`)
+        else note('todos os controles com altura de toque adequada')
+      }
+
+      if (consoleErrors.length > 0) fail(`${label}: erro no console: ${consoleErrors[0]}`)
+      else note('console sem erros')
+
+      await context.close()
+      console.log('')
     }
-
-    if (consoleErrors.length > 0) fail(`${viewport.name}: erro no console: ${consoleErrors[0]}`)
-    else note('console sem erros')
-
-    await context.close()
-    console.log('')
   }
 
   // ---- 4: the whole walk on one browser profile, across a real reload -------

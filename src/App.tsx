@@ -8,11 +8,13 @@ import {
   type Filters,
 } from './domain/filtering'
 import { useTasks } from './hooks/useTasks'
+import { useTheme } from './hooks/useTheme'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { FilterBar } from './components/FilterBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { Toast } from './components/Toast'
+import { ThemeToggle } from './components/ThemeToggle'
 
 interface AppProps {
   /** Injected in tests so results never depend on the real clock or on the real store. */
@@ -33,6 +35,7 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
     dismissNotice,
     retry,
   } = useTasks(storage)
+  const { choice: themeChoice, setChoice: setThemeChoice } = useTheme(storage)
 
   const [filters, setFilters] = useState<Filters>(defaultFilters)
   const [editing, setEditing] = useState<Task | null>(null)
@@ -62,8 +65,13 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>FlowForge Audit Todo</h1>
-        <p>Suas tarefas ficam salvas neste navegador. Sem servidor, sem conta.</p>
+        <div className="app-header-row">
+          <div>
+            <h1>FlowForge Audit Todo</h1>
+            <p>Suas tarefas ficam salvas neste navegador. Sem servidor, sem conta.</p>
+          </div>
+          <ThemeToggle value={themeChoice} onChange={setThemeChoice} />
+        </div>
       </header>
 
       {notice !== null && <Toast notice={notice} onDismiss={dismissNotice} />}
