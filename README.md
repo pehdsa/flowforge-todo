@@ -134,7 +134,7 @@ grava no `localStorage` de verdade e lê a chave resultante.
 
 ### Prova em navegador real
 
-`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **80 itens**:
+`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **81 itens**:
 
 - os quatro viewports canônicos (375 / 768 / 1280 / 1920), em **cada tema** (claro e escuro), cada
   escolha explícita forçada contra o esquema de cor **oposto** do sistema operacional — a prova é
