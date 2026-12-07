@@ -101,7 +101,34 @@ const note = (message) => {
   console.log(`  ${message}`)
 }
 
+// index.html's anti-flash script and this file cannot import
+// THEME_STORAGE_KEY — one runs before any bundle loads, the other is this
+// standalone Node script — so each carries its own copy of the literal,
+// kept in sync only by a comment until now. This pins both copies to the
+// real export, so a rename of the key shows up as a failure here instead of
+// as a silent flash/miss.
+const checkThemeKeySync = async () => {
+  const prefsSource = await readFile(join(root, 'src/storage/preferences.ts'), 'utf8')
+  const canonical = prefsSource.match(/THEME_STORAGE_KEY\s*=\s*'([^']+)'/)?.[1] ?? null
+  if (canonical !== THEME_STORAGE_KEY) {
+    fail(
+      `THEME_STORAGE_KEY local ('${THEME_STORAGE_KEY}') não bate com ` +
+        `src/storage/preferences.ts ('${canonical}')`,
+    )
+  } else {
+    note(`THEME_STORAGE_KEY confere com src/storage/preferences.ts ('${canonical}')`)
+  }
+
+  const indexHtml = await readFile(join(root, 'index.html'), 'utf8')
+  if (!indexHtml.includes(`'${THEME_STORAGE_KEY}'`)) {
+    fail(`index.html não contém a chave '${THEME_STORAGE_KEY}'`)
+  } else {
+    note('index.html contém a mesma chave')
+  }
+}
+
 const run = async () => {
+  await checkThemeKeySync()
   mkdirSync(shots, { recursive: true })
   const { server, port } = await serve()
   const base = `http://127.0.0.1:${port}/`
@@ -221,6 +248,49 @@ const run = async () => {
       console.log('')
     }
   }
+
+  // ---- system: the explicit light/dark passes above never touch the
+  // 'system' choice itself; this proves it in a real engine — the OS-live
+  // reaction (AC4) is otherwise only covered by the jsdom matchMedia stub.
+  console.log('system: aplica o tema do SO e reage a uma mudança ao vivo, sem reload')
+  {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      colorScheme: 'light',
+    })
+    await context.addInitScript(
+      ([key, choice]) => window.localStorage.setItem(key, choice),
+      [THEME_STORAGE_KEY, 'system'],
+    )
+    const page = await context.newPage()
+    await page.goto(base, { waitUntil: 'networkidle' })
+    await page.getByRole('form', { name: /nova tarefa/i }).waitFor()
+
+    const readState = () =>
+      page.evaluate(() => ({
+        theme: document.documentElement.dataset.theme,
+        scheme: document.documentElement.style.colorScheme,
+      }))
+
+    const initial = await readState()
+    if (initial.theme !== 'system' || initial.scheme !== 'light') {
+      fail(`system: estado inicial inesperado — ${JSON.stringify(initial)}`)
+    } else {
+      note('system aplicado com o SO no claro')
+    }
+
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.waitForFunction(() => document.documentElement.style.colorScheme === 'dark')
+    const afterLive = await readState()
+    if (afterLive.theme !== 'system' || afterLive.scheme !== 'dark') {
+      fail(`system: não reagiu à mudança ao vivo do SO — ${JSON.stringify(afterLive)}`)
+    } else {
+      note('reagiu à mudança ao vivo do SO para escuro, sem reload')
+    }
+
+    await context.close()
+  }
+  console.log('')
 
   // ---- 4: the whole walk on one browser profile, across a real reload -------
   console.log('walk: criar · concluir · editar · excluir · recarregar')
