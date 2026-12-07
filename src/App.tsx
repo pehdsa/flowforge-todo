@@ -134,7 +134,7 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
       {pendingDelete !== null && (
         <ConfirmDialog
           title="Excluir tarefa"
-          message={`A tarefa "${pendingDelete.title}" será excluída definitivamente. Essa ação não pode ser desfeita.`}
+          message={`A tarefa "${pendingDelete.title}" será excluída. Você poderá desfazer por 10 segundos.`}
           confirmLabel="Excluir"
           onConfirm={confirmDelete}
           onCancel={() => setPendingDelete(null)}

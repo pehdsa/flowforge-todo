@@ -246,7 +246,7 @@ describe('deleting', () => {
     await user.click(rowButton(taskRow('Para excluir'), 'Excluir'))
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveAccessibleName(/excluir tarefa/i)
-    expect(within(dialog).getByText(/não pode ser desfeita/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/poderá desfazer por 10 segundos/i)).toBeInTheDocument()
     // Still there while the question is open.
     expect(taskRow('Para excluir')).toBeInTheDocument()
 

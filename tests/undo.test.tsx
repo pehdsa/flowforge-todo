@@ -138,11 +138,11 @@ describe('undo delete', () => {
     const { user } = await setup()
     await addTask(user, { title: 'Teclado' })
     await deleteTask(user, 'Teclado')
-    // The delete dialog restored focus to the page; Tab must be able to reach Desfazer.
+    // Tab, pressed from wherever focus is, must be able to reach Desfazer.
     const button = undoButton()
     expect(button.tagName).toBe('BUTTON')
     expect(button).not.toHaveAttribute('tabindex', '-1')
-    button.focus()
+    for (let i = 0; i < 30 && document.activeElement !== button; i += 1) await user.tab()
     expect(button).toHaveFocus()
     // Announced: it sits inside a polite live region that also carries the message.
     const region = button.closest('[aria-live="polite"]')
