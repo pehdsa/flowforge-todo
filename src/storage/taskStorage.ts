@@ -70,6 +70,50 @@ const readRaw = (storage: Storage): string | null => {
   }
 }
 
+export type EnvelopeRead =
+  | { ok: true; version: number; records: unknown[] }
+  | { ok: false; reason: 'shape' | 'future'; version?: number }
+
+/**
+ * The one reader of the versioned envelope, shared by storage and file import.
+ * A bare array is the pre-version shape; accept it so no one loses a list to an upgrade.
+ */
+export const readEnvelope = (parsed: unknown): EnvelopeRead => {
+  let envelope: Envelope
+  if (Array.isArray(parsed)) {
+    envelope = { version: 0, tasks: parsed }
+  } else if (isRecord(parsed) && Array.isArray(parsed.tasks)) {
+    envelope = {
+      version: typeof parsed.version === 'number' ? parsed.version : 0,
+      tasks: parsed.tasks,
+    }
+  } else {
+    return { ok: false, reason: 'shape' }
+  }
+  if (envelope.version > STORAGE_VERSION) {
+    return { ok: false, reason: 'future', version: envelope.version }
+  }
+  return { ok: true, version: envelope.version, records: envelope.tasks }
+}
+
+/** Reads every record with parseTask; the unreadable ones are counted, not kept. */
+export const parseRecords = (records: readonly unknown[]): LoadResult => {
+  const tasks: Task[] = []
+  let dropped = 0
+  for (const record of records) {
+    const task = parseTask(record)
+    if (task === null) dropped += 1
+    else tasks.push(task)
+  }
+  return { tasks, dropped }
+}
+
+/** The versioned envelope exactly as it is stored and as it is exported. */
+export const buildEnvelope = (tasks: readonly Task[]): Envelope => ({
+  version: STORAGE_VERSION,
+  tasks: [...tasks],
+})
+
 /**
  * Reads the stored list.
  * Missing key -> empty list. Unreadable storage -> StorageUnavailableError.
@@ -86,35 +130,14 @@ export const loadTasks = (storage: Storage = window.localStorage): LoadResult =>
     throw new StorageCorruptError(error)
   }
 
-  // A bare array is the pre-version shape; accept it so no one loses a list to an upgrade.
-  let envelope: Envelope
-  if (Array.isArray(parsed)) {
-    envelope = { version: 0, tasks: parsed }
-  } else if (isRecord(parsed) && Array.isArray(parsed.tasks)) {
-    envelope = {
-      version: typeof parsed.version === 'number' ? parsed.version : 0,
-      tasks: parsed.tasks,
-    }
-  } else {
-    throw new StorageCorruptError()
-  }
-
-  if (envelope.version > STORAGE_VERSION) throw new StorageCorruptError()
-
-  const tasks: Task[] = []
-  let dropped = 0
-  for (const record of envelope.tasks) {
-    const task = parseTask(record)
-    if (task === null) dropped += 1
-    else tasks.push(task)
-  }
-  return { tasks, dropped }
+  const envelope = readEnvelope(parsed)
+  if (!envelope.ok) throw new StorageCorruptError()
+  return parseRecords(envelope.records)
 }
 
 export const saveTasks = (tasks: readonly Task[], storage: Storage = window.localStorage): void => {
-  const envelope: Envelope = { version: STORAGE_VERSION, tasks: [...tasks] }
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(envelope))
+    storage.setItem(STORAGE_KEY, JSON.stringify(buildEnvelope(tasks)))
   } catch (error) {
     throw new StorageUnavailableError(error)
   }

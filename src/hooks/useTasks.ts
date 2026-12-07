@@ -30,6 +30,7 @@ type Action =
   | { type: 'update'; id: string; draft: TaskDraft }
   | { type: 'toggle'; id: string }
   | { type: 'remove'; id: string }
+  | { type: 'replace'; tasks: Task[]; dropped: number }
   | { type: 'undoRemove' }
   | { type: 'expireUndo' }
   | { type: 'notice'; notice: TasksState['notice'] }
@@ -125,6 +126,20 @@ const reduce = (state: TasksState, action: Action): TasksState => {
         undoable: { task, index },
       }
     }
+    case 'replace': {
+      // An import swaps the whole list: a pending undo would resurrect a task of the old
+      // list inside the new one, so it goes final here (same rule as any other notice).
+      const imported = `${action.tasks.length} tarefa(s) importada(s).`
+      return {
+        ...state,
+        tasks: action.tasks,
+        undoable: null,
+        notice:
+          action.dropped > 0
+            ? { kind: 'warning', message: `${imported} ${action.dropped} registro(s) ignorado(s).` }
+            : { kind: 'info', message: imported },
+      }
+    }
     case 'undoRemove': {
       if (state.undoable === null) return state
       const { task, index } = state.undoable
@@ -158,6 +173,8 @@ export interface UseTasks extends TasksState {
   updateTask: (id: string, draft: TaskDraft) => void
   toggleTask: (id: string) => void
   removeTask: (id: string) => void
+  replaceTasks: (tasks: Task[], dropped: number) => void
+  notify: (notice: NonNullable<TasksState['notice']>) => void
   undoRemove: () => void
   expireUndo: () => void
   dismissNotice: () => void
@@ -217,6 +234,14 @@ export const useTasks = (storage?: Storage): UseTasks => {
     ),
     toggleTask: useCallback((id: string) => dispatch({ type: 'toggle', id }), []),
     removeTask: useCallback((id: string) => dispatch({ type: 'remove', id }), []),
+    replaceTasks: useCallback(
+      (tasks: Task[], dropped: number) => dispatch({ type: 'replace', tasks, dropped }),
+      [],
+    ),
+    notify: useCallback(
+      (notice: NonNullable<TasksState['notice']>) => dispatch({ type: 'notice', notice }),
+      [],
+    ),
     undoRemove: useCallback(() => dispatch({ type: 'undoRemove' }), []),
     expireUndo: useCallback(() => dispatch({ type: 'expireUndo' }), []),
     dismissNotice: useCallback(() => dispatch({ type: 'notice', notice: null }), []),

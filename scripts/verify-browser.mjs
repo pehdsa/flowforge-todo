@@ -13,11 +13,12 @@
  * Set CHROME_PATH to use a browser already on the machine instead of a download.
  */
 import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { chromium } from 'playwright'
 
 const require = createRequire(import.meta.url)
@@ -234,6 +235,71 @@ const run = async () => {
   note('exclusão persistida após recarregar')
 
   await context.close()
+
+  // ---- 5: export, wipe the site data, import, across a real reload ---------
+  console.log('walk: exportar · limpar dados · importar · recarregar')
+  const transferContext = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    acceptDownloads: true,
+  })
+  const tp = await transferContext.newPage()
+  await tp.goto(base, { waitUntil: 'networkidle' })
+  const tf = tp.getByRole('form', { name: /nova tarefa/i })
+  for (const title of ['Backup um', 'Backup dois']) {
+    await tf.getByLabel(/^título/i).fill(title)
+    await tf.getByLabel(/^descrição/i).fill(`descrição de ${title}`)
+    await tf.getByRole('button', { name: /adicionar tarefa/i }).click()
+  }
+  const before = await tp.evaluate(() => window.localStorage.getItem('flowforge-audit-todo/tasks'))
+
+  const [download] = await Promise.all([
+    tp.waitForEvent('download'),
+    tp.getByRole('button', { name: /^exportar tarefas$/i }).click(),
+  ])
+  if (!/^flowforge-audit-todo-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename())) {
+    fail(`walk: nome de arquivo inesperado: ${download.suggestedFilename()}`)
+  } else note(`download real: ${download.suggestedFilename()}`)
+  const exported = join(tmpdir(), download.suggestedFilename())
+  await download.saveAs(exported)
+  const exportedData = JSON.parse(await readFile(exported, 'utf8'))
+  if (JSON.stringify(exportedData) !== JSON.stringify(JSON.parse(before))) {
+    fail('walk: o arquivo exportado difere do que estava no localStorage')
+  } else note('arquivo exportado idêntico ao localStorage real')
+
+  await tp.evaluate(() => window.localStorage.clear())
+  await tp.reload({ waitUntil: 'networkidle' })
+  await tp.getByText(/sua lista está vazia/i).waitFor()
+  note('dados do site limpos: lista vazia')
+
+  await tp.getByLabel(/^importar tarefas$/i).setInputFiles(exported)
+  const importDialog = tp.getByRole('dialog')
+  await importDialog.waitFor()
+  note(`confirmação: ${(await importDialog.innerText()).replace(/\s+/g, ' ').slice(0, 110)}`)
+  await importDialog.getByRole('button', { name: /substituir lista/i }).click()
+  await tp.getByRole('listitem').filter({ hasText: 'Backup um' }).waitFor()
+  await tp.getByRole('listitem').filter({ hasText: 'Backup dois' }).waitFor()
+  await tp.reload({ waitUntil: 'networkidle' })
+  await tp.getByRole('listitem').filter({ hasText: 'Backup dois' }).waitFor()
+  const after = await tp.evaluate(() => window.localStorage.getItem('flowforge-audit-todo/tasks'))
+  if (JSON.stringify(JSON.parse(after)) !== JSON.stringify(JSON.parse(before))) {
+    fail('walk: a lista importada difere da original após recarregar')
+  } else note('lista importada idêntica à original, persistida após recarregar')
+
+  const badFile = join(tmpdir(), 'invalido.json')
+  await writeFile(badFile, 'isto não é json')
+  await tp.getByLabel(/^importar tarefas$/i).setInputFiles(badFile)
+  await tp.getByText('O arquivo não é um JSON válido.').waitFor()
+  const untouched = await tp.evaluate(() => window.localStorage.getItem('flowforge-audit-todo/tasks'))
+  if (untouched !== after) fail('walk: arquivo inválido alterou a lista')
+  else note('arquivo inválido recusado com mensagem, lista intacta')
+
+  const tiny = await tp.evaluate(() =>
+    [...document.querySelectorAll('.transfer-bar button, .transfer-import')].map((b) => b.getBoundingClientRect().height),
+  )
+  if (tiny.some((h) => h < 44)) fail(`walk: botão de transferência abaixo de 44px (${tiny})`)
+  else note('botões Exportar/Importar com 44px de altura')
+  await transferContext.close()
+
   await browser.close()
   server.close()
 

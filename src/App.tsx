@@ -13,6 +13,7 @@ import { TaskList } from './components/TaskList'
 import { FilterBar } from './components/FilterBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { Toast } from './components/Toast'
+import { TransferBar } from './components/TransferBar'
 
 interface AppProps {
   /** Injected in tests so results never depend on the real clock or on the real store. */
@@ -31,6 +32,8 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
     toggleTask,
     removeTask,
     undoRemove,
+    replaceTasks,
+    notify,
     expireUndo,
     dismissNotice,
     retry,
@@ -106,6 +109,15 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
               onCreate={handleCreate}
               onUpdate={handleUpdate}
               onCancelEdit={() => setEditing(null)}
+            />
+            <TransferBar
+              tasks={tasks}
+              today={today}
+              onReplace={(next, dropped) => {
+                replaceTasks(next, dropped)
+                setEditing(null)
+              }}
+              onRefused={(message) => notify({ kind: 'error', message })}
             />
           </div>
 
