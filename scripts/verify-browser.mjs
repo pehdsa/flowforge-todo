@@ -51,6 +51,16 @@ const THEMES = [
   { name: 'dark', choice: 'dark', systemColorScheme: 'light' },
 ]
 
+// Tracks :root's --surface in src/styles.css. The system pass reads this
+// computed value, not just the JS-written data-theme/color-scheme — those
+// two never touch the @media-scoped :root[data-theme='system'] rule that
+// actually paints Sistema's dark tokens, so checking only them would miss a
+// drift between that rule and :root[data-theme='dark']'s copy.
+// Chromium's computed-style serialization shortens a repeating-pair hex
+// (#ffffff -> #fff); #171a21 has no repeating pairs, so it survives as-is.
+const LIGHT_SURFACE = '#fff'
+const DARK_SURFACE = '#171a21'
+
 const PLACEHOLDERS = [
   '[placeholder',
   '[tbd',
@@ -270,22 +280,42 @@ const run = async () => {
       page.evaluate(() => ({
         theme: document.documentElement.dataset.theme,
         scheme: document.documentElement.style.colorScheme,
+        // The actually-painted token, not just the JS-written attribute/style —
+        // this is what proves the @media-scoped CSS rule itself, not only useTheme's effect.
+        surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
       }))
 
     const initial = await readState()
-    if (initial.theme !== 'system' || initial.scheme !== 'light') {
+    if (initial.theme !== 'system' || initial.scheme !== 'light' || initial.surface !== LIGHT_SURFACE) {
       fail(`system: estado inicial inesperado — ${JSON.stringify(initial)}`)
     } else {
-      note('system aplicado com o SO no claro')
+      note(`system aplicado com o SO no claro (--surface: ${initial.surface})`)
     }
 
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.waitForFunction(() => document.documentElement.style.colorScheme === 'dark')
     const afterLive = await readState()
-    if (afterLive.theme !== 'system' || afterLive.scheme !== 'dark') {
+    if (afterLive.theme !== 'system' || afterLive.scheme !== 'dark' || afterLive.surface !== DARK_SURFACE) {
       fail(`system: não reagiu à mudança ao vivo do SO — ${JSON.stringify(afterLive)}`)
     } else {
-      note('reagiu à mudança ao vivo do SO para escuro, sem reload')
+      note(`reagiu à mudança ao vivo do SO para escuro, sem reload (--surface: ${afterLive.surface})`)
+    }
+
+    // The live-dark state, under the real @media(prefers-color-scheme) rule
+    // (not the explicit dark pass above, which never touches this selector).
+    await page.addScriptTag({ path: axeSource })
+    const axeResult = await page.evaluate(async () =>
+      // eslint-disable-next-line no-undef
+      window.axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      }),
+    )
+    if (axeResult.violations.length > 0) {
+      for (const violation of axeResult.violations) {
+        fail(`system (dark via OS): axe ${violation.id} — ${violation.help} (${violation.nodes.length})`)
+      }
+    } else {
+      note(`system (dark via OS): axe WCAG 2 A/AA 0 violações (${axeResult.passes.length} regras passaram)`)
     }
 
     await context.close()
