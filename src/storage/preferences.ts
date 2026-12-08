@@ -1,3 +1,5 @@
+import { isSortMode, type SortMode } from '../domain/task'
+
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 /** Own key, separate from STORAGE_KEY in taskStorage.ts — losing this never costs a task. */
@@ -31,5 +33,27 @@ export const saveThemeChoice = (choice: ThemeChoice, storage?: Storage): void =>
     target.setItem(THEME_STORAGE_KEY, choice)
   } catch {
     // Storage is unavailable; the in-memory choice already applied.
+  }
+}
+
+/** Own key again (#15): the sort mode is a preference, never part of the task envelope. */
+export const SORT_MODE_STORAGE_KEY = 'flowforge-audit-todo/sort-mode'
+
+/** Reads the stored sort mode; anything unreadable, or a blocked store, is 'auto'. */
+export const loadSortMode = (storage?: Storage): SortMode => {
+  try {
+    const value = (storage ?? window.localStorage).getItem(SORT_MODE_STORAGE_KEY)
+    return isSortMode(value) ? value : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+/** Swallows a blocked or full store: the mode still applies for this tab. */
+export const saveSortMode = (mode: SortMode, storage?: Storage): void => {
+  try {
+    ;(storage ?? window.localStorage).setItem(SORT_MODE_STORAGE_KEY, mode)
+  } catch {
+    // Storage is unavailable; the in-memory mode already applied.
   }
 }

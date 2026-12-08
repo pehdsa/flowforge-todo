@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
-import { applyDraft, createTask, toggleStatus, type Task, type TaskDraft } from '../domain/task'
+import {
+  applyDraft,
+  createTask,
+  moveTask,
+  nextOrder,
+  toggleStatus,
+  type Task,
+  type TaskDraft,
+} from '../domain/task'
 import {
   loadTasks,
   saveTasks,
@@ -30,6 +38,7 @@ type Action =
   | { type: 'create'; draft: TaskDraft }
   | { type: 'update'; id: string; draft: TaskDraft }
   | { type: 'toggle'; id: string }
+  | { type: 'move'; id: string; direction: 'up' | 'down'; visibleIds: readonly string[] }
   | { type: 'remove'; id: string }
   | { type: 'replace'; tasks: Task[]; dropped: number }
   | { type: 'externalLoaded'; tasks: Task[]; dropped: number }
@@ -78,7 +87,7 @@ const reduce = (state: TasksState, action: Action): TasksState => {
     case 'retry':
       return { ...initialState }
     case 'create': {
-      const task = createTask(action.draft)
+      const task = createTask(action.draft, new Date(), nextOrder(state.tasks))
       return {
         ...state,
         tasks: [task, ...state.tasks],
@@ -114,6 +123,10 @@ const reduce = (state: TasksState, action: Action): TasksState => {
                     : `Tarefa "${task.title}" reaberta.`,
               }
       }
+    }
+    case 'move': {
+      const tasks = moveTask(state.tasks, action.id, action.direction, action.visibleIds)
+      return tasks === state.tasks ? state : { ...state, tasks: [...tasks] }
     }
     case 'remove': {
       const index = state.tasks.findIndex((task) => task.id === action.id)
@@ -167,7 +180,12 @@ const reduce = (state: TasksState, action: Action): TasksState => {
     }
     case 'undoRemove': {
       if (state.undoable === null) return state
-      const { task, index } = state.undoable
+      const { index } = state.undoable
+      // Another tab may have taken the position this task held while the undo was pending
+      // (a new task gets the highest order + 1); two on one position would make a move a no-op.
+      const task = state.tasks.some((other) => other.order === state.undoable?.task.order)
+        ? { ...state.undoable.task, order: nextOrder(state.tasks) }
+        : state.undoable.task
       const tasks = [...state.tasks]
       tasks.splice(Math.min(index, tasks.length), 0, task)
       return {
@@ -215,6 +233,7 @@ export interface UseTasks extends TasksState {
   createTask: (draft: TaskDraft) => void
   updateTask: (id: string, draft: TaskDraft) => void
   toggleTask: (id: string) => void
+  moveTask: (id: string, direction: 'up' | 'down', visibleIds: readonly string[]) => void
   removeTask: (id: string) => void
   replaceTasks: (tasks: Task[], dropped: number) => void
   notify: (notice: NonNullable<TasksState['notice']>) => void
@@ -258,7 +277,17 @@ export const useTasks = (storage?: Storage): UseTasks => {
     const handle = window.setTimeout(() => {
       if (cancelled) return
       try {
-        const { tasks, dropped } = loadTasks(storage ?? window.localStorage)
+        const area = storage ?? window.localStorage
+        const { tasks, dropped, migratedFrom } = loadTasks(area)
+        // An older list is rewritten as the current version, so the next reader needs no
+        // migration. Not when records were dropped: a mere read must not delete data.
+        if (migratedFrom !== undefined && dropped === 0) {
+          try {
+            saveTasks(tasks, area)
+          } catch {
+            // Still readable as before; it migrates again on the next load.
+          }
+        }
         dispatch({ type: 'loaded', tasks, dropped })
       } catch (error) {
         dispatch({ type: 'loadFailed', message: messageFor(error) })
@@ -303,6 +332,11 @@ export const useTasks = (storage?: Storage): UseTasks => {
       [],
     ),
     toggleTask: useCallback((id: string) => dispatch({ type: 'toggle', id }), []),
+    moveTask: useCallback(
+      (id: string, direction: 'up' | 'down', visibleIds: readonly string[]) =>
+        dispatch({ type: 'move', id, direction, visibleIds }),
+      [],
+    ),
     removeTask: useCallback((id: string) => dispatch({ type: 'remove', id }), []),
     replaceTasks: useCallback(
       (tasks: Task[], dropped: number) => dispatch({ type: 'replace', tasks, dropped }),

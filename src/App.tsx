@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sortTasks, todayIsoDay, type IsoDay, type Task, type TaskDraft } from './domain/task'
 import {
   applyFilters,
@@ -10,6 +10,7 @@ import {
 import { useTasks } from './hooks/useTasks'
 import { useHotkeys } from './hooks/useHotkeys'
 import { useTheme } from './hooks/useTheme'
+import { useSortMode } from './hooks/useSortMode'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { FilterBar } from './components/FilterBar'
@@ -18,6 +19,7 @@ import { Toast } from './components/Toast'
 import { TransferBar } from './components/TransferBar'
 import { HotkeyHelp } from './components/HotkeyHelp'
 import { ThemeToggle } from './components/ThemeToggle'
+import { SortModeSelect } from './components/SortModeSelect'
 
 interface AppProps {
   /** Injected in tests so results never depend on the real clock or on the real store. */
@@ -34,6 +36,7 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
     createTask,
     updateTask,
     toggleTask,
+    moveTask,
     removeTask,
     undoRemove,
     replaceTasks,
@@ -43,10 +46,13 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
     retry,
   } = useTasks(storage)
   const { choice: themeChoice, setChoice: setThemeChoice } = useTheme(storage)
+  const { mode: sortMode, setMode: setSortMode } = useSortMode(storage)
 
   const [filters, setFilters] = useState<Filters>(defaultFilters)
   const [editing, setEditing] = useState<Task | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null)
+  const [focusMove, setFocusMove] = useState<{ id: string; direction: 'up' | 'down' } | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   const titleRef = useRef<HTMLInputElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -78,8 +84,8 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
   })
 
   const visible = useMemo(
-    () => sortTasks(applyFilters(tasks, filters, today)),
-    [tasks, filters, today],
+    () => sortTasks(applyFilters(tasks, filters, today), sortMode),
+    [tasks, filters, today, sortMode],
   )
   const counts = useMemo(() => countTasks(tasks, today), [tasks, today])
   const filtering = isFiltering(filters)
@@ -96,6 +102,21 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
       current !== null && !tasks.some((task) => task.id === current.id) ? null : current,
     )
   }, [tasks, phase])
+
+  // Manual order (#15): a move acts on the list as it is on screen, filters included.
+  const handleMove = (task: Task, direction: 'up' | 'down') => {
+    const from = visible.findIndex((candidate) => candidate.id === task.id)
+    const to = direction === 'up' ? from - 1 : from + 1
+    if (from === -1 || to < 0 || to >= visible.length) return
+    moveTask(
+      task.id,
+      direction,
+      visible.map((candidate) => candidate.id),
+    )
+    setFocusMove({ id: task.id, direction })
+    setAnnouncement(`"${task.title}" movida para a posição ${to + 1} de ${visible.length}.`)
+  }
+  const clearFocusMove = useCallback(() => setFocusMove(null), [])
 
   const handleCreate = (draft: TaskDraft) => createTask(draft)
 
@@ -184,6 +205,10 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
               canClear={filtering}
               searchRef={searchRef}
             />
+            <SortModeSelect value={sortMode} onChange={setSortMode} />
+            <div className="visually-hidden" aria-live="polite" aria-atomic="true">
+              {announcement}
+            </div>
             <TaskList
               tasks={visible}
               today={today}
@@ -193,6 +218,11 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
               onEdit={setEditing}
               onDelete={setPendingDelete}
               onClearFilters={() => setFilters(defaultFilters())}
+              manual={
+                sortMode === 'manual'
+                  ? { onMove: handleMove, focusMove, onFocused: clearFocusMove }
+                  : undefined
+              }
             />
           </div>
         </main>

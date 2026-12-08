@@ -17,6 +17,8 @@ export interface Task {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  /** Manual position (#15): lower comes first. Unique across the list; gaps are fine. */
+  order: number
 }
 
 /** What the form holds: strings only, before validation. */
@@ -77,7 +79,7 @@ const newId = (): string => {
   return `task-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export const createTask = (draft: TaskDraft, now: Date = new Date()): Task => {
+export const createTask = (draft: TaskDraft, now: Date = new Date(), order = 0): Task => {
   const stamp = now.toISOString()
   return {
     id: newId(),
@@ -89,6 +91,7 @@ export const createTask = (draft: TaskDraft, now: Date = new Date()): Task => {
     createdAt: stamp,
     updatedAt: stamp,
     completedAt: null,
+    order,
   }
 }
 
@@ -111,15 +114,56 @@ export const toggleStatus = (task: Task, now: Date = new Date()): Task => {
   }
 }
 
+export type SortMode = 'auto' | 'manual'
+
+export const isSortMode = (value: unknown): value is SortMode =>
+  value === 'auto' || value === 'manual'
+
 /** Open before done; then by priority; then by soonest due date (no due date last); then newest. */
-export const sortTasks = (tasks: readonly Task[]): Task[] =>
-  [...tasks].sort((a, b) => {
-    if (a.status !== b.status) return a.status === 'open' ? -1 : 1
-    if (a.priority !== b.priority) return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]
-    if (a.dueDate !== b.dueDate) {
-      if (a.dueDate === null) return 1
-      if (b.dueDate === null) return -1
-      return a.dueDate < b.dueDate ? -1 : 1
-    }
-    return b.createdAt.localeCompare(a.createdAt)
+export const compareAuto = (a: Task, b: Task): number => {
+  if (a.status !== b.status) return a.status === 'open' ? -1 : 1
+  if (a.priority !== b.priority) return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]
+  if (a.dueDate !== b.dueDate) {
+    if (a.dueDate === null) return 1
+    if (b.dueDate === null) return -1
+    return a.dueDate < b.dueDate ? -1 : 1
+  }
+  return b.createdAt.localeCompare(a.createdAt)
+}
+
+/**
+ * 'auto' is the rule above. 'manual' is the person's own `order`; a tie (which a healthy
+ * list never has) falls back to the automatic rule so the result stays deterministic.
+ */
+export const sortTasks = (tasks: readonly Task[], mode: SortMode = 'auto'): Task[] =>
+  [...tasks].sort((a, b) =>
+    mode === 'manual' && a.order !== b.order ? a.order - b.order : compareAuto(a, b),
+  )
+
+/** A new task goes to the end of the manual list, past every position already taken. */
+export const nextOrder = (tasks: readonly Task[]): number =>
+  tasks.reduce((highest, task) => Math.max(highest, task.order), -1) + 1
+
+/**
+ * Moves one task a step inside `visibleIds`, the list the person is looking at (already
+ * filtered and in manual order): it trades `order` with its neighbour there, so tasks a
+ * filter hides keep their own place. Returns the same array when there is nowhere to go.
+ */
+export const moveTask = (
+  tasks: readonly Task[],
+  id: string,
+  direction: 'up' | 'down',
+  visibleIds: readonly string[],
+): readonly Task[] => {
+  const from = visibleIds.indexOf(id)
+  const neighbourId = visibleIds[direction === 'up' ? from - 1 : from + 1]
+  if (from === -1 || neighbourId === undefined) return tasks
+  const mine = tasks.find((task) => task.id === id)
+  const theirs = tasks.find((task) => task.id === neighbourId)
+  if (mine === undefined || theirs === undefined) return tasks
+  return tasks.map((task) => {
+    if (task.id === mine.id) return { ...task, order: theirs.order }
+    if (task.id === theirs.id) return { ...task, order: mine.order }
+    return task
   })
+}

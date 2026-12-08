@@ -496,6 +496,156 @@ const run = async () => {
   else note('valor ilegível vindo da outra aba: aviso na tela e armazenamento intacto')
   await syncContext.close()
 
+  // ---- 7: a real v1 list, migrated to v2, then ordered by hand (#15) -------
+  console.log('walk: v1 real no localStorage · migração · ordem manual · teclado · F5 · duas abas')
+  const V1_STORED = JSON.stringify({
+    version: 1,
+    tasks: [
+      { title: 'Baixa', priority: 'low' },
+      { title: 'Feita', status: 'done', completedAt: '2026-12-02T10:00:00.000Z' },
+      { title: 'Alta', priority: 'high' },
+      { title: 'Media velha' },
+      { title: 'Media nova', createdAt: '2026-12-03T10:00:00.000Z' },
+    ].map((task, index) => ({
+      id: `v1-${index}`,
+      description: '',
+      priority: 'medium',
+      dueDate: null,
+      status: 'open',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+      completedAt: null,
+      ...task,
+    })),
+  })
+  const AUTO_ORDER = ['Alta', 'Media nova', 'Media velha', 'Baixa', 'Feita']
+  const shownTitles = (page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.task-list .task-title')].map((node) => node.textContent),
+    )
+  const storedState = async (page) =>
+    JSON.parse(await page.evaluate((key) => window.localStorage.getItem(key), KEY))
+  const byOrder = (state) =>
+    [...state.tasks].sort((a, b) => a.order - b.order).map((task) => task.title)
+  const sameList = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+  for (const viewport of VIEWPORTS) {
+    const label = `v1/${viewport.name}`
+    const v1Context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+    })
+    const v1Page = await v1Context.newPage()
+    const v1Errors = []
+    v1Page.on('pageerror', (error) => v1Errors.push(error.message))
+    await v1Page.goto(base, { waitUntil: 'networkidle' })
+    // Written by the page's own origin, in the real localStorage, before the new build reads it.
+    await v1Page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [KEY, V1_STORED])
+    await v1Page.reload({ waitUntil: 'networkidle' })
+    await v1Page.getByRole('listitem').filter({ hasText: 'Media velha' }).waitFor()
+
+    const first = await shownTitles(v1Page)
+    if (!sameList(first, AUTO_ORDER)) fail(`${label}: a lista v1 mudou de lugar: ${first}`)
+    else note(`${label}: a lista v1 abriu na mesma ordem visual`)
+    const migrated = await storedState(v1Page)
+    if (migrated.version !== 2 || !migrated.tasks.every((task) => typeof task.order === 'number')) {
+      fail(`${label}: o envelope não virou v2 com order: ${JSON.stringify(migrated).slice(0, 80)}`)
+    } else if (!sameList(byOrder(migrated), AUTO_ORDER)) {
+      fail(`${label}: a ordem gravada difere da visual: ${byOrder(migrated)}`)
+    } else note(`${label}: localStorage regravado como v2, com order na ordem visual`)
+
+    await v1Page.getByLabel(/^ordenar$/i).selectOption('manual')
+    const asManual = await shownTitles(v1Page)
+    if (!sameList(asManual, AUTO_ORDER)) fail(`${label}: o modo manual embaralhou a lista: ${asManual}`)
+    else note(`${label}: modo manual abre na mesma ordem`)
+
+    await v1Page.addScriptTag({ path: axeSource })
+    const manualAxe = await v1Page.evaluate(async () =>
+      // eslint-disable-next-line no-undef
+      window.axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      }),
+    )
+    if (manualAxe.violations.length > 0) {
+      for (const violation of manualAxe.violations) {
+        fail(`${label}: axe (modo manual) ${violation.id} — ${violation.help} (${violation.nodes.length})`)
+      }
+    } else note(`${label}: axe WCAG 2 A/AA no modo manual: 0 violações (${manualAxe.passes.length} regras)`)
+
+    const sideways = await v1Page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    if (sideways > 1) fail(`${label}: ${sideways}px de rolagem horizontal no modo manual`)
+    if (v1Errors.length > 0) fail(`${label}: erro de página: ${v1Errors[0]}`)
+
+    if (viewport.width === 1280) {
+      // The keyboard walk, on the one profile that also gets two tabs below.
+      const moveBtn = (title, dir) =>
+        v1Page.getByRole('button', { name: `Mover para ${dir}: ${title}`, exact: true })
+      const focused = () => v1Page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+
+      if (!(await moveBtn('Alta', 'cima').isDisabled()) || !(await moveBtn('Feita', 'baixo').isDisabled())) {
+        fail(`${label}: os botões das pontas não estão desabilitados`)
+      } else note(`${label}: botões das pontas desabilitados`)
+
+      await moveBtn('Media velha', 'cima').focus()
+      await v1Page.keyboard.press('Enter')
+      const afterOne = await shownTitles(v1Page)
+      if (!sameList(afterOne, ['Alta', 'Media velha', 'Media nova', 'Baixa', 'Feita'])) {
+        fail(`${label}: Enter em "Mover para cima" não reordenou: ${afterOne}`)
+      }
+      if ((await focused()) !== 'Mover para cima: Media velha') {
+        fail(`${label}: o foco saiu do botão da tarefa movida: ${await focused()}`)
+      } else note(`${label}: Enter moveu a tarefa e o foco ficou no botão dela`)
+      const said = await v1Page.locator('[aria-live="polite"]').filter({ hasText: 'movida' }).innerText()
+      if (said.trim() !== '"Media velha" movida para a posição 2 de 5.') {
+        fail(`${label}: anúncio inesperado: ${said}`)
+      } else note(`${label}: anúncio na região aria-live: ${said.trim()}`)
+
+      await v1Page.keyboard.press('Space')
+      const atTop = await shownTitles(v1Page)
+      if (atTop[0] !== 'Media velha') fail(`${label}: Espaço não levou ao topo: ${atTop}`)
+      if ((await focused()) !== 'Mover para baixo: Media velha') {
+        fail(`${label}: no topo o foco deveria ir ao botão oposto, está em: ${await focused()}`)
+      } else note(`${label}: no topo, o botão desabilitado passou o foco ao oposto`)
+
+      await v1Page.reload({ waitUntil: 'networkidle' })
+      await v1Page.getByRole('listitem').filter({ hasText: 'Media velha' }).waitFor()
+      const reloaded = await shownTitles(v1Page)
+      const saved = byOrder(await storedState(v1Page))
+      if (!sameList(reloaded, atTop) || !sameList(saved, atTop)) {
+        fail(`${label}: a ordem manual não sobreviveu ao F5: ${reloaded} / ${saved}`)
+      } else note(`${label}: ordem manual persistida após F5 (e modo manual lembrado)`)
+
+      if (!(await storedState(v1Page)).tasks.every((task) => typeof task.order === 'number')) {
+        fail(`${label}: o envelope que o export entrega não leva order`)
+      }
+
+      // A second page of the same origin sees a reorder made here, and the other way round.
+      const other = await v1Context.newPage()
+      await other.goto(base, { waitUntil: 'networkidle' })
+      await other.getByRole('listitem').filter({ hasText: 'Media velha' }).waitFor()
+      await moveBtn('Alta', 'baixo').click()
+      await other.waitForFunction(
+        () => [...document.querySelectorAll('.task-list .task-title')][1]?.textContent === 'Media nova',
+        undefined,
+        { timeout: 1000 },
+      )
+      note(`${label}: reordenação feita na aba A apareceu na aba B em até 1 s`)
+      await other
+        .getByRole('button', { name: 'Mover para baixo: Media velha', exact: true })
+        .click()
+      await v1Page.waitForFunction(
+        () => document.querySelector('.task-list .task-title')?.textContent === 'Media nova',
+        undefined,
+        { timeout: 1000 },
+      )
+      note(`${label}: reordenação feita na aba B apareceu na aba A em até 1 s`)
+      await other.close()
+    }
+
+    await v1Context.close()
+  }
+
   await browser.close()
   server.close()
 
