@@ -112,7 +112,7 @@ próximo. Ordenar à mão não estava no pedido e seria mais superfície para po
 npm test
 ```
 
-**139 testes em 9 arquivos**, todos verdes:
+**154 testes em 10 arquivos**, todos verdes:
 
 | Arquivo | Cobre |
 | --- | --- |
@@ -125,6 +125,7 @@ npm test
 | `tests/transfer.test.tsx` (18) | exportar/importar tarefas em JSON: ida e volta, nome do arquivo por dia, validação (formato antigo, versão futura, registros corrompidos contados), confirmação na interface antes de substituir a lista |
 | `tests/csv.test.tsx` (21) | exportar CSV: BOM UTF-8 e cabeçalho, escape RFC 4180 (conferido em um parser CSV real), proteção contra injeção de fórmula, rótulos em português, `deliverFile` sem revogar a URL de forma síncrona, botão desabilitado com a lista vazia |
 | `tests/undo.test.tsx` (11) | desfazer exclusão por 10 s: contagem regressiva visível, restauração com id/status/prioridade/prazo/posição, persistência correta dentro e fora da janela, cascata de duas exclusões, anúncio por `role="status"` |
+| `tests/multitab.test.tsx` (15) | duas abas no mesmo armazenamento: a tarefa criada em uma aparece na outra, a outra aba não apaga o que chegou, nenhuma lista recebida é regravada (espião no `setItem`), uma mudança local no mesmo render que a lista recebida ainda é gravada, valor ilegível não é sobrescrito, modo de edição e exclusão pendente saem quando a tarefa some |
 
 As asserções são por papel e rótulo (`getByRole`, `getByLabelText`), nunca por classe CSS ou
 estrutura de DOM. O teste de persistência não verifica "o `setItem` foi chamado": ele **desmonta o
@@ -133,7 +134,7 @@ grava no `localStorage` de verdade e lê a chave resultante.
 
 ### Prova em navegador real
 
-`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **76 itens**:
+`npm run verify:browser` roda o build de produção em um Chromium de verdade e checa **81 itens**:
 
 - os quatro viewports canônicos (375 / 768 / 1280 / 1920), em **cada tema** (claro e escuro), cada
   escolha explícita forçada contra o esquema de cor **oposto** do sistema operacional — a prova é
@@ -151,10 +152,13 @@ grava no `localStorage` de verdade e lê a chave resultante.
 - o passeio inteiro: criar → recarregar (persistiu) → concluir → reabrir → editar → excluir com
   confirmação → recarregar (a exclusão persistiu);
 - o segundo passeio: exportar (download real) → limpar os dados do site → importar o mesmo arquivo
-  → recarregar (lista idêntica) → um arquivo inválido é recusado sem derrubar a lista.
+  → recarregar (lista idêntica) → um arquivo inválido é recusado sem derrubar a lista;
+- a passada de **duas páginas da mesma origem**: criar na A → aparece na B em até 1 s → editar na B →
+  recarregar as duas (nada se perdeu) → valor ilegível gravado por uma aba mostra o aviso na outra,
+  sem sobrescrever.
 
 As capturas ficam em `docs/screenshots/`, uma por tema e viewport (`light-*.png` / `dark-*.png`), e
-são regeradas a cada execução. Último resultado: **77/77**.
+são regeradas a cada execução. Último resultado: **81/81**.
 
 Dois defeitos reais saíram dessa execução e já estão corrigidos: checkbox de 22 px (abaixo do mínimo
 de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
@@ -172,8 +176,10 @@ de 24 px do WCAG 2.5.8) e um 404 de favicon no console.
 - **Sem anexos, sem subtarefas, sem recorrência, sem lembretes** e sem ordenação manual.
 - **Sem notificação de prazo**: uma tarefa atrasada é marcada na lista e contada, mas nada avisa
   fora do app.
-- **Abas simultâneas não conversam.** Duas abas abertas ao mesmo tempo gravam cada uma a sua versão;
-  a última a escrever vence. Resolver isso pediria o evento `storage`, que ficou fora do escopo.
+- **Abas sincronizam, mas sem resolver conflito campo a campo.** Uma mudança numa aba aparece nas
+  outras pelo evento `storage` e nenhuma aba apaga o que a outra gravou. Se duas abas editam a *mesma*
+  tarefa ao mesmo tempo, vale a última lista recebida; não há mesclagem de campos nem sincronização
+  entre aparelhos.
 - **Interface só em português (BR).** Não há troca de idioma.
 - **A prova em navegador roda em Chromium.** Firefox e Safari não foram verificados automaticamente.
 - **Sem medição de Lighthouse / Core Web Vitals.** O app é uma página estática de ~74 kB comprimidos

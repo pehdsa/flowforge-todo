@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { sortTasks, todayIsoDay, type IsoDay, type Task, type TaskDraft } from './domain/task'
 import {
   applyFilters,
@@ -83,6 +83,19 @@ export const App = ({ today = todayIsoDay(), storage }: AppProps) => {
   )
   const counts = useMemo(() => countTasks(tasks, today), [tasks, today])
   const filtering = isFiltering(filters)
+
+  // A change from another tab can delete the task being edited or about to be deleted:
+  // leave that mode instead of acting on a task that is gone. A task that still exists
+  // keeps its mode untouched.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    setEditing((current) =>
+      current !== null && !tasks.some((task) => task.id === current.id) ? null : current,
+    )
+    setPendingDelete((current) =>
+      current !== null && !tasks.some((task) => task.id === current.id) ? null : current,
+    )
+  }, [tasks, phase])
 
   const handleCreate = (draft: TaskDraft) => createTask(draft)
 
