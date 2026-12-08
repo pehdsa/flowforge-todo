@@ -180,7 +180,12 @@ const reduce = (state: TasksState, action: Action): TasksState => {
     }
     case 'undoRemove': {
       if (state.undoable === null) return state
-      const { task, index } = state.undoable
+      const { index } = state.undoable
+      // Another tab may have taken the position this task held while the undo was pending
+      // (a new task gets the highest order + 1); two on one position would make a move a no-op.
+      const task = state.tasks.some((other) => other.order === state.undoable?.task.order)
+        ? { ...state.undoable.task, order: nextOrder(state.tasks) }
+        : state.undoable.task
       const tasks = [...state.tasks]
       tasks.splice(Math.min(index, tasks.length), 0, task)
       return {

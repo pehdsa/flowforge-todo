@@ -9,6 +9,7 @@ import {
 } from '../src/storage/taskStorage'
 import { parseImport, serialize } from '../src/domain/transfer'
 import { loadSortMode, saveSortMode, SORT_MODE_STORAGE_KEY } from '../src/storage/preferences'
+import { tasksReducer, type TasksState } from '../src/hooks/useTasks'
 import { memoryStorage } from './helpers'
 
 /** A v1 record exactly as the previous build stored it: no `order`. */
@@ -189,5 +190,54 @@ describe('sort mode preference', () => {
 
   it('falls back to auto for garbage', () => {
     expect(loadSortMode(memoryStorage({ [SORT_MODE_STORAGE_KEY]: 'sideways' }))).toBe('auto')
+  })
+})
+
+describe('undoing a delete never leaves two tasks on one position', () => {
+  const make = (id: string, order: number): Task => ({
+    ...createTask({ title: id, description: '', priority: 'medium', dueDate: '' }, new Date(), order),
+    id,
+  })
+  const ready = (tasks: Task[]): TasksState => ({
+    phase: 'ready',
+    tasks,
+    error: null,
+    notice: null,
+    undoable: null,
+  })
+
+  it('gives the restored task a free position when another tab took its own', () => {
+    const removed = tasksReducer(ready([make('a', 0), make('b', 1), make('c', 2)]), {
+      type: 'remove',
+      id: 'c',
+    })
+    // Another tab created a task meanwhile (nextOrder of [a, b] is 2, c's own position) and
+    // this tab heard about it: externalLoaded keeps the pending undo while c is still gone.
+    const withNew = tasksReducer(removed, {
+      type: 'externalLoaded',
+      tasks: [make('a', 0), make('b', 1), make('d', 2)],
+      dropped: 0,
+    })
+    expect(withNew.undoable).not.toBeNull()
+
+    const restored = tasksReducer(withNew, { type: 'undoRemove' })
+    const orders = restored.tasks.map((task) => task.order)
+    expect(new Set(orders).size).toBe(orders.length)
+
+    // A move on the last visible task now really moves it.
+    const visible = sortTasks(restored.tasks, 'manual').map((task) => task.id)
+    const last = visible[visible.length - 1] as string
+    const moved = tasksReducer(restored, { type: 'move', id: last, direction: 'up', visibleIds: visible })
+    expect(sortTasks(moved.tasks, 'manual').map((task) => task.id)).not.toEqual(visible)
+  })
+
+  it('keeps the original position when it is still free', () => {
+    const removed = tasksReducer(ready([make('a', 0), make('b', 1), make('c', 2)]), {
+      type: 'remove',
+      id: 'b',
+    })
+    const restored = tasksReducer(removed, { type: 'undoRemove' })
+    expect(restored.tasks.find((task) => task.id === 'b')?.order).toBe(1)
+    expect(sortTasks(restored.tasks, 'manual').map((task) => task.id)).toEqual(['a', 'b', 'c'])
   })
 })
