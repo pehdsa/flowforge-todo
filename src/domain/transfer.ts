@@ -38,7 +38,7 @@ export const parseImport = (text: string): ImportResult => {
     }
   }
 
-  const { tasks: read, dropped } = parseRecords(envelope.records)
+  const { tasks: read, dropped } = parseRecords(envelope.records, envelope.version)
   // A repeated id would break the list; the later copy counts as ignored.
   const seen = new Set<string>()
   const tasks = read.filter((task) => {

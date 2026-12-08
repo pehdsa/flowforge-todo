@@ -25,6 +25,7 @@ const make = (over: Partial<Task> = {}): Task => ({
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-02T10:00:00.000Z',
   completedAt: null,
+  order: 0,
   ...over,
 })
 

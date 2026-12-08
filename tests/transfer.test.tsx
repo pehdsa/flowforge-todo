@@ -21,6 +21,7 @@ const make = (n: number, over: Partial<Task> = {}): Task => ({
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-02T10:00:00.000Z',
   completedAt: n === 2 ? '2026-12-02T10:00:00.000Z' : null,
+  order: n - 1,
   ...over,
 })
 
@@ -120,7 +121,7 @@ describe('export / import in the app', () => {
     expect(deliver).toHaveBeenCalledTimes(1)
     const [name, text] = deliver.mock.calls[0] as [string, string]
     expect(name).toBe('flowforge-audit-todo-2026-12-07.json')
-    expect(JSON.parse(text)).toEqual({ version: 1, tasks: [make(1), make(2)] })
+    expect(JSON.parse(text)).toEqual({ version: STORAGE_VERSION, tasks: [make(1), make(2)] })
   })
 
   it('exports an empty list', async () => {

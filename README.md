@@ -79,14 +79,23 @@ fechados. Prioridade, status e prazo são crachás com cor **e** texto — a cor
 uma biblioteca de estado seria peso sem retorno. O reducer é exportado e testável sozinho.
 
 **`localStorage` atrás de uma porta.** Todo acesso passa por `src/storage/taskStorage.ts`, que grava
-um envelope versionado `{ version: 1, tasks: [...] }`. Trocar por IndexedDB ou por uma API é
+um envelope versionado `{ version: 2, tasks: [...] }`. Trocar por IndexedDB ou por uma API é
 substituir esse arquivo. O carregamento é defensivo:
 
 - chave ausente → lista vazia (estado vazio);
 - JSON inválido ou payload estranho → **estado de erro** com botão de tentar novamente;
 - versão futura desconhecida → estado de erro, em vez de ler errado;
 - array solto (formato antigo) → ainda é lido, ninguém perde a lista em uma atualização;
+- envelope v1 (sem `order`) → `migrateV1toV2` numera a lista na ordem automática que a pessoa já via
+  e o app regrava o envelope como v2; nada muda de lugar. Não regrava se houver registro ilegível:
+  só ler nunca apaga dados;
 - registro individual corrompido → descartado e **contado**, com aviso na tela; o resto da lista abre.
+
+**Ordem manual.** O seletor "Ordenar" alterna entre automática (status, prioridade, prazo) e
+manual, preferência gravada em chave própria. No modo manual cada tarefa ganha "Mover para cima" e
+"Mover para baixo", com o nome da tarefa no `aria-label`, botões das pontas desabilitados, foco que
+fica na tarefa movida e a nova posição anunciada numa região `aria-live`. Com filtro ativo, os
+botões movem dentro da lista visível. Tarefas novas entram no fim da ordem manual.
 
 **Prazo é dia de calendário, não instante.** Guardado como `YYYY-MM-DD` e comparado como string.
 Não existe conversão de fuso horário em lugar nenhum, então uma tarefa não "vira ontem" às 21h.

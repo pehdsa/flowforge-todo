@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { isDueToday, isOverdue, PRIORITY_LABELS, type IsoDay, type Task } from '../domain/task'
 
 const formatDay = (day: IsoDay): string => {
@@ -12,9 +13,46 @@ interface TaskItemProps {
   onEdit: (task: Task) => void
   onDelete: (task: Task) => void
   isEditing: boolean
+  /** Manual mode (#15): the move buttons show, and the ends of the visible list disable one. */
+  move?: {
+    canMoveUp: boolean
+    canMoveDown: boolean
+    onMove: (task: Task, direction: 'up' | 'down') => void
+    /**
+     * Set right after this task moved: the button that moved it takes focus back. A new
+     * object per move, so two moves in a row are two requests even in the same direction.
+     */
+    focusAfterMove: { direction: 'up' | 'down' } | null
+    onFocused: () => void
+  }
 }
 
-export const TaskItem = ({ task, today, onToggle, onEdit, onDelete, isEditing }: TaskItemProps) => {
+export const TaskItem = ({
+  task,
+  today,
+  onToggle,
+  onEdit,
+  onDelete,
+  isEditing,
+  move,
+}: TaskItemProps) => {
+  const upRef = useRef<HTMLButtonElement>(null)
+  const downRef = useRef<HTMLButtonElement>(null)
+  const focusAfterMove = move?.focusAfterMove ?? null
+  const onFocused = move?.onFocused
+
+  // A moved row keeps the keyboard where it was. At the end of the list the button that
+  // just moved it is disabled and cannot hold focus, so the opposite one takes it.
+  useEffect(() => {
+    if (focusAfterMove === null) return
+    const up = focusAfterMove.direction === 'up'
+    const same = up ? upRef.current : downRef.current
+    const other = up ? downRef.current : upRef.current
+    const target = same !== null && !same.disabled ? same : other
+    target?.focus()
+    onFocused?.()
+  }, [focusAfterMove, onFocused])
+
   const overdue = isOverdue(task, today)
   const dueToday = isDueToday(task, today)
   const done = task.status === 'done'
@@ -56,6 +94,30 @@ export const TaskItem = ({ task, today, onToggle, onEdit, onDelete, isEditing }:
       </p>
 
       <div className="task-actions">
+        {move !== undefined && (
+          <>
+            <button
+              ref={upRef}
+              type="button"
+              className="ghost"
+              disabled={!move.canMoveUp}
+              onClick={() => move.onMove(task, 'up')}
+              aria-label={`Mover para cima: ${task.title}`}
+            >
+              Mover para cima
+            </button>
+            <button
+              ref={downRef}
+              type="button"
+              className="ghost"
+              disabled={!move.canMoveDown}
+              onClick={() => move.onMove(task, 'down')}
+              aria-label={`Mover para baixo: ${task.title}`}
+            >
+              Mover para baixo
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="ghost"

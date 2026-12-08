@@ -12,6 +12,12 @@ interface TaskListProps {
   onEdit: (task: Task) => void
   onDelete: (task: Task) => void
   onClearFilters: () => void
+  /** Manual mode (#15). Absent in automatic mode, where no move button is drawn. */
+  manual?: {
+    onMove: (task: Task, direction: 'up' | 'down') => void
+    focusMove: { id: string; direction: 'up' | 'down' } | null
+    onFocused: () => void
+  }
 }
 
 export const TaskList = ({
@@ -23,6 +29,7 @@ export const TaskList = ({
   onEdit,
   onDelete,
   onClearFilters,
+  manual,
 }: TaskListProps) => {
   const headingId = useId()
 
@@ -49,7 +56,7 @@ export const TaskList = ({
 
   return (
     <ul className="task-list" aria-label="Lista de tarefas">
-      {tasks.map((task) => (
+      {tasks.map((task, index) => (
         <TaskItem
           key={task.id}
           task={task}
@@ -58,6 +65,17 @@ export const TaskList = ({
           onEdit={onEdit}
           onDelete={onDelete}
           isEditing={task.id === editingId}
+          move={
+            manual === undefined
+              ? undefined
+              : {
+                  canMoveUp: index > 0,
+                  canMoveDown: index < tasks.length - 1,
+                  onMove: manual.onMove,
+                  focusAfterMove: manual.focusMove?.id === task.id ? manual.focusMove : null,
+                  onFocused: manual.onFocused,
+                }
+          }
         />
       ))}
     </ul>
